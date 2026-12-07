@@ -1017,11 +1017,23 @@ HRESULT fab_nav_raycast(ScriptVariant **varlist, ScriptVariant **pretvar, int pa
 
 
 /* the segment a -> b on the walk map at about height y (fab_nav_raycast's test) */
+static int fab_nav_clear_y(const fab_nav_map *m, double ax, double az, double bx, double bz, float y, float *ey);
+
 static int fab_nav_clear(const fab_nav_map *m, double ax, double az, double bx, double bz, float y)
+{
+    float ey;
+
+    return fab_nav_clear_y(m, ax, az, bx, bz, y, &ey);
+}
+
+/* the same, with the floor height reached at b in *ey */
+static int fab_nav_clear_y(const fab_nav_map *m, double ax, double az, double bx, double bz, float y, float *ey)
 {
     double len = sqrt((bx - ax) * (bx - ax) + (bz - az) * (bz - az)), step = m->cell * 0.5, t;
     int i, n = (int)floor(len / step) + 1;
     float f;
+
+    *ey = y;
 
     for(i = 1; i <= n && len > 0; i++)
     {
@@ -1044,13 +1056,14 @@ static int fab_nav_clear(const fab_nav_map *m, double ax, double az, double bx, 
         }
         y = f;
     }
+    *ey = y;
     return 1;
 }
 
 #define FAB_NP_MARGIN 20.0
 
 static int fab_nav_path_search(const fab_nav_map *m, double ax, double az, double bx, double bz, float y,
-                               float *ox, float *oz);
+                               int hasby, float by, float *ox, float *oz);
 
 //fab_nav_path(h, ax, az, bx, bz, y, out): Utils.GetFirstPathNode - the first
 //corner of a shortest walkable path from a to b (A* on the map's cells, 8
@@ -1059,13 +1072,17 @@ static int fab_nav_path_search(const fab_nav_map *m, double ax, double az, doubl
 //nearest point); out[0..1]; returns 1 when found (b itself when the way is
 //clear), 0 when no path (out = b). The answer is kept while a and b stay in
 //their cells.
+//fab_nav_path(h, ax, az, bx, bz, y, out, by): b is on the floor at height by
+//(a balcony over the floor a stands on, reached by its stairs). The search
+//then keeps two floors per cell (the ground under the stairs and the stairs)
+//and ends on b's floor (within 1.5 u of by).
 HRESULT fab_nav_path(ScriptVariant **varlist, ScriptVariant **pretvar, int paramCount)
 {
     fab_nav_map *m = fab_nav_get(varlist, paramCount);
-    DOUBLE ax, az, bx, bz, y;
+    DOUBLE ax, az, bx, bz, y, by = 0;
     Varlist *out = fab_arg_array(varlist, 6, paramCount);
-    float cell;
-    int res;
+    float cell, ey;
+    int res, hasby = paramCount > 7 && fab_arg_double(varlist, 7, paramCount, &by);
 
     if(!m || !out || !fab_arg_double(varlist, 1, paramCount, &ax) || !fab_arg_double(varlist, 2, paramCount, &az)
        || !fab_arg_double(varlist, 3, paramCount, &bx) || !fab_arg_double(varlist, 4, paramCount, &bz)
@@ -1077,7 +1094,7 @@ HRESULT fab_nav_path(ScriptVariant **varlist, ScriptVariant **pretvar, int param
     }
     fab_array_set_double(out, 0, bx);
     fab_array_set_double(out, 1, bz);
-    if(fab_nav_clear(m, ax, az, bx, bz, (float)y))
+    if(fab_nav_clear_y(m, ax, az, bx, bz, (float)y, &ey) && (!hasby || fabsf(ey - (float)by) <= 1.5f))
     {
         fab_ret_long(pretvar, 1);
         return S_OK;
@@ -1092,7 +1109,11 @@ HRESULT fab_nav_path(ScriptVariant **varlist, ScriptVariant **pretvar, int param
         }
         if(!fab_nav_on(m, (float)ax, f, (float)az))
         {
-            if(fab_nav_sample_pt(m, (float)ax, (float)y, (float)az, 3.0f, 0.5f, &ox, &oy, &oz))
+            /* (a point on the edge of two columns can be off the map here
+               and on it for the sample, which then answers a itself: an
+               actor sent to where it stands never moves; search from it) */
+            if(fab_nav_sample_pt(m, (float)ax, (float)y, (float)az, 3.0f, 0.5f, &ox, &oy, &oz)
+               && (ox - (float)ax) * (ox - (float)ax) + (oz - (float)az) * (oz - (float)az) > 0.0004f)
             {
                 fab_array_set_double(out, 0, ox);
                 fab_array_set_double(out, 1, oz);
@@ -1105,11 +1126,11 @@ HRESULT fab_nav_path(ScriptVariant **varlist, ScriptVariant **pretvar, int param
     {
         /* the last answer while a and b stay in their cells */
         static const fab_nav_map *lm = NULL;
-        static int la = -1, lb = -1, lr = 0;
-        static float lx = 0, lz = 0;
+        static int la = -1, lb = -1, lr = 0, lh = 0;
+        static float lx = 0, lz = 0, lby = 0;
         int ca = (int)floor(ax / cell) * 65536 + (int)floor(az / cell), cb = (int)floor(bx / cell) * 65536 + (int)floor(bz / cell);
 
-        if(lm == m && la == ca && lb == cb)
+        if(lm == m && la == ca && lb == cb && lh == hasby && (!hasby || fabsf(lby - (float)by) < 0.5f))
         {
             fab_array_set_double(out, 0, lx);
             fab_array_set_double(out, 1, lz);
@@ -1119,7 +1140,9 @@ HRESULT fab_nav_path(ScriptVariant **varlist, ScriptVariant **pretvar, int param
         lm = m;
         la = ca;
         lb = cb;
-        res = fab_nav_path_search(m, ax, az, bx, bz, (float)y, &lx, &lz);
+        lh = hasby;
+        lby = (float)by;
+        res = fab_nav_path_search(m, ax, az, bx, bz, (float)y, hasby, (float)by, &lx, &lz);
         lr = res;
         fab_array_set_double(out, 0, lx);
         fab_array_set_double(out, 1, lz);
@@ -1130,8 +1153,10 @@ HRESULT fab_nav_path(ScriptVariant **varlist, ScriptVariant **pretvar, int param
 
 /* A* of fab_nav_path: 1 and the first corner in (*ox, *oz), or 0 (b) */
 static int fab_nav_path_search(const fab_nav_map *m, double ax, double az, double bx, double bz, float y,
-                               float *ox, float *oz)
+                               int hasby, float by, float *ox, float *oz)
 {
+    /* states: cell * nl + layer; with a target floor two floors per cell */
+    int nl = hasby ? 2 : 1, fs = -1;
     float cell = m->cell, x0, z0, *g = NULL, *fl = NULL, *hf = NULL;
     int nx, nz, n, sa, sb, found = 0, *par = NULL, *heap = NULL, hn = 0, hcap, res = 0;
     unsigned char *st = NULL;
@@ -1146,7 +1171,7 @@ static int fab_nav_path_search(const fab_nav_map *m, double ax, double az, doubl
     {
         return 0;
     }
-    n = nx * nz;
+    n = nx * nz * nl;
     g = malloc(sizeof(float) * n);
     fl = malloc(sizeof(float) * n);
     par = malloc(sizeof(int) * n);
@@ -1158,10 +1183,10 @@ static int fab_nav_path_search(const fab_nav_map *m, double ax, double az, doubl
     {
         goto done;
     }
-#define FAB_NP_X(k) (x0 + ((k) % nx + 0.5f) * cell)
-#define FAB_NP_Z(k) (z0 + ((k) / nx + 0.5f) * cell)
+#define FAB_NP_X(k) (x0 + (((k) / nl) % nx + 0.5f) * cell)
+#define FAB_NP_Z(k) (z0 + (((k) / nl) / nx + 0.5f) * cell)
 #define FAB_NP_H(k) (sqrtf((FAB_NP_X(k) - (float)bx) * (FAB_NP_X(k) - (float)bx) + (FAB_NP_Z(k) - (float)bz) * (FAB_NP_Z(k) - (float)bz)))
-    sa = (int)((az - z0) / cell) * nx + (int)((ax - x0) / cell);
+    sa = ((int)((az - z0) / cell) * nx + (int)((ax - x0) / cell)) * nl;
     sb = (int)((bz - z0) / cell) * nx + (int)((bx - x0) / cell);
     g[sa] = 0;
     fl[sa] = y;
@@ -1202,39 +1227,66 @@ static int fab_nav_path_search(const fab_nav_map *m, double ax, double az, doubl
             continue;
         }
         st[cur] = 2;
-        if(cur == sb)
+        if(cur / nl == sb && (!hasby || fabsf(fl[cur] - by) <= 1.5f))
         {
             found = 1;
+            fs = cur;
             break;
         }
-        cx = cur % nx;
-        cz = cur / nx;
+        cx = (cur / nl) % nx;
+        cz = (cur / nl) / nx;
         for(dz = -1; dz <= 1; dz++)
         {
             for(dx = -1; dx <= 1; dx++)
             {
-                int nb, ex = cx + dx, ez = cz + dz;
+                int nb, nbc, L, ex = cx + dx, ez = cz + dz;
                 float px, pz, f, ng;
 
                 if((!dx && !dz) || ex < 0 || ez < 0 || ex >= nx || ez >= nz)
                 {
                     continue;
                 }
-                nb = ez * nx + ex;
-                if(st[nb] >= 2)
+                nbc = ez * nx + ex;
+                if(nl == 1 && st[nbc] >= 2)
                 {
                     continue;
                 }
-                px = FAB_NP_X(nb);
-                pz = FAB_NP_Z(nb);
+                px = FAB_NP_X(nbc * nl);
+                pz = FAB_NP_Z(nbc * nl);
                 if(!fab_nav_floor_at(m, px, fl[cur], pz, &f))
                 {
                     f = fl[cur];
                 }
-                if(nb != sb && !fab_nav_on(m, px, f, pz))
+                if(nbc == sb && hasby && fabsf(f - by) > 1.5f && fabsf(fl[cur] - by) <= 1.5f)
                 {
-                    st[nb] = 3;
+                    /* b stands just off its floor's edge: its cell from that floor */
+                    f = fl[cur];
+                }
+                if(!(nbc == sb && (!hasby || fabsf(f - by) <= 1.5f)) && !fab_nav_on(m, px, f, pz))
+                {
+                    if(nl == 1)
+                    {
+                        st[nbc] = 3;
+                    }
                     continue;
+                }
+                nb = nbc;
+                if(nl > 1)
+                {
+                    /* the cell's state of this floor, or a free one */
+                    nb = -1;
+                    for(L = 0; L < nl; L++)
+                    {
+                        if(st[nbc * nl + L] == 0 || fabsf(fl[nbc * nl + L] - f) <= 1.0f)
+                        {
+                            nb = nbc * nl + L;
+                            break;
+                        }
+                    }
+                    if(nb < 0 || st[nb] >= 2)
+                    {
+                        continue;
+                    }
                 }
                 ng = g[cur] + cell * ((dx && dz) ? 1.41421356f : 1.0f);
                 if(st[nb] == 1 && ng >= g[nb])
@@ -1268,28 +1320,35 @@ static int fab_nav_path_search(const fab_nav_map *m, double ax, double az, doubl
     if(found)
     {
         /* string pulling: the farthest cell of the path seen from a */
-        int k = sb, best = sb;
+        int k, best;
+        float ey;
 
+        if(fs < 0)
+        {
+            fs = sb * nl;
+        }
+        k = fs;
+        best = fs;
         while(k >= 0 && k != sa)
         {
-            if(fab_nav_clear(m, ax, az, FAB_NP_X(k), FAB_NP_Z(k), y))
+            if(fab_nav_clear_y(m, ax, az, FAB_NP_X(k), FAB_NP_Z(k), y, &ey) && (!hasby || fabsf(ey - fl[k]) <= 1.0f))
             {
                 best = k;
                 break;
             }
             k = par[k];
         }
-        if(best != sb)
+        if(best != fs)
         {
             *ox = FAB_NP_X(best);
             *oz = FAB_NP_Z(best);
         }
-        else if(k != sb)
+        else if(k != fs)
         {
             /* nothing seen straight (a starts at a wall): the first step */
-            int f1 = sb;
+            int f1 = fs;
 
-            for(k = sb; k >= 0 && par[k] != sa && par[k] >= 0; k = par[k])
+            for(k = fs; k >= 0 && par[k] != sa && par[k] >= 0; k = par[k])
             {
                 f1 = par[k];
             }
