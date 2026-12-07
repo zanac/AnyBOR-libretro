@@ -17733,3 +17733,8 @@ gsi_error:
     *pretvar = NULL;
     return E_FAIL;
 }
+
+#ifdef FAB
+/* FAB: native script extensions (fab/README.md) */
+#include "fab/fab.c"
+#endif
