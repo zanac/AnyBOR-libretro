@@ -56,6 +56,9 @@
 #include "ImportCache.h"
 #include "models.h"
 #include "scriptcommon.h"
+#ifdef FAB
+#include "fab/fab_heap.h"
+#endif
 #include <limits.h>
 #include <stdint.h>
 
@@ -468,6 +471,13 @@ void _freeheapnode(void *ptr)
         return;
     }
     owner = List_GetName(&scriptheap);
+#ifdef FAB
+    /* FAB: arrays are stored unnamed (fab/fab_heap.h) */
+    if(!owner)
+    {
+        owner = "openbor_array";
+    }
+#endif
     if(owner && strcmp(owner, "openbor_allocscript") == 0 &&
        ((Script *)ptr)->magic == script_magic)
     {
@@ -513,10 +523,17 @@ void Script_Global_Clear()
     }
     for(i = 0, List_Reset(&scriptheap); i < size; List_GotoNext(&scriptheap), i++)
     {
+#ifdef FAB
+        printf("%s\n", List_GetName(&scriptheap) ? List_GetName(&scriptheap) : "openbor_array");
+#else
         printf("%s\n", List_GetName(&scriptheap));
+#endif
         _freeheapnode(List_Retrieve(&scriptheap));
     }
     List_Clear(&scriptheap);
+#ifdef FAB
+    fab_heap_clear();
+#endif
     // clear the global list
     Varlist_Clear(&global_var_list);
 
@@ -1166,7 +1183,22 @@ HRESULT system_free(ScriptVariant **varlist , ScriptVariant **pretvar, int param
         return E_FAIL;
     }
     if(obor_script_cleanup_active(varlist[0]->ptrVal)) return E_FAIL;
+#ifdef FAB
+    /* FAB: O(1) lookup of the allocation's list node (fab/fab_heap.h); the
+       stock List_Includes scans the whole heap list at every free() */
+    {
+        Node *n = fab_heap_find(varlist[0]->ptrVal);
+
+        if(!n)
+        {
+            return E_FAIL;
+        }
+        fab_heap_del(varlist[0]->ptrVal);
+        List_SetCurrent(&scriptheap, n);
+    }
+#else
     if(List_Includes(&scriptheap, varlist[0]->ptrVal))
+#endif
     {
         Node *entry = List_GetCurrentNode(&scriptheap);
         _freeheapnode(List_Retrieve(&scriptheap));
@@ -14893,7 +14925,14 @@ HRESULT openbor_array(ScriptVariant **varlist , ScriptVariant **pretvar, int par
     Varlist_Init(array, size);
     obor_varlist_register(array);
 
+#ifdef FAB
+    /* unnamed: no shared string-hash bucket to scan at removal (fab/fab_heap.h) */
+    List_GotoLast(&scriptheap);
+    List_InsertAfter(&scriptheap, (void *)(array), NULL);
+    fab_heap_add(array, List_GetCurrentNode(&scriptheap));
+#else
     List_InsertAfter(&scriptheap, (void *)(array), "openbor_array");
+#endif
     return S_OK;
 
 array_error:
@@ -15284,6 +15323,9 @@ HRESULT openbor_allocscreen(ScriptVariant **varlist , ScriptVariant **pretvar, i
         return E_FAIL;
     }
     List_InsertAfter(&scriptheap, (void *)((*pretvar)->ptrVal), "openbor_allocscreen");
+#ifdef FAB
+    fab_heap_add((void *)((*pretvar)->ptrVal), List_GetCurrentNode(&scriptheap));
+#endif
     return S_OK;
 
 allocscreen_error:
@@ -16377,6 +16419,9 @@ HRESULT openbor_loadsprite(ScriptVariant **varlist , ScriptVariant **pretvar, in
             spr->mask = mask;
         }
         List_InsertAfter(&scriptheap, (void *)spr, "openbor_loadsprite");
+#ifdef FAB
+        fab_heap_add((void *)spr, List_GetCurrentNode(&scriptheap));
+#endif
     }
     //else, it should return an empty value
     return S_OK;
@@ -16500,6 +16545,9 @@ HRESULT openbor_openanigif(ScriptVariant **varlist , ScriptVariant **pretvar, in
     {
         info->magic = anigif_magic;
         List_InsertAfter(&scriptheap, (void *)info, "openbor_openanigif");
+#ifdef FAB
+        fab_heap_add((void *)info, List_GetCurrentNode(&scriptheap));
+#endif
         ScriptVariant_ChangeType(*pretvar, VT_PTR);
         (*pretvar)->ptrVal = (VOID *)info;
         return S_OK;
@@ -17236,6 +17284,9 @@ HRESULT openbor_allocscript(ScriptVariant **varlist , ScriptVariant **pretvar, i
     Script_Init(ns, name, comment, 1);
 
     List_InsertAfter(&scriptheap, (void *)ns, "openbor_allocscript");
+#ifdef FAB
+    fab_heap_add((void *)ns, List_GetCurrentNode(&scriptheap));
+#endif
 
     ScriptVariant_ChangeType(*pretvar, VT_PTR);
     (*pretvar)->ptrVal = (VOID *)ns;
@@ -17571,3 +17622,8 @@ gsi_error:
     *pretvar = NULL;
     return E_FAIL;
 }
+
+#ifdef FAB
+/* FAB: native script extensions (fab/README.md) */
+#include "fab/fab.c"
+#endif
