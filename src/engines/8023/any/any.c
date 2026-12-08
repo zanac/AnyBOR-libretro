@@ -4289,8 +4289,12 @@ HRESULT any_scroll_frame(ScriptVariant **varlist, ScriptVariant **pretvar, int p
         }
         else if(q->group == 1)
         {
+            /* the sort id keeps pieces of the same depth in file order: with
+               0 for all, the queue's sort (not stable) swapped them from one
+               frame to the next (the Set's fallen spotlight and its shadow,
+               both at depth 562, flickered) */
             z = q->depth;
-            sid = 0;
+            sid = j;
         }
         else
         {
