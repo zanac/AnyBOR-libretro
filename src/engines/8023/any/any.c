@@ -3811,8 +3811,9 @@ static void any_sc_fx(s_screen *scr, int x, int y, void *arg)
    along -x or +x: horizontal, length and width in world units). The
    material is Unity's Default-Particle, a round soft blob: stretched, it
    fades to nothing at the ends and at the edges. Its coverage is
-   approximated by (1 - r^2)^2 of the distance r from the centre (1 at the
-   rim); a flat rectangle made the streaks hard lines that flashed by.) */
+   approximated by (1 - r)^2 of the distance r from the centre (1 at the
+   rim): a Gaussian-like blob, a quarter of its peak half way out; a flat
+   rectangle made the streaks hard lines that flashed by. */
 static void any_sc_streaks(s_screen *scr, int x, int y, void *arg)
 {
     any_sc_emitter *e = (any_sc_emitter *)arg;
@@ -3868,7 +3869,8 @@ static void any_sc_streaks(s_screen *scr, int x, int y, void *arg)
                 {
                     continue;
                 }
-                f = (1.0f - r2) * (1.0f - r2);
+                f = 1.0f - sqrtf(r2);
+                f *= f;
                 a = (unsigned)(pa * f * 255.0f + 0.5f);
                 if(!a)
                 {
