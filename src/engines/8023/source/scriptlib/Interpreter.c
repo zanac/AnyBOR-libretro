@@ -23,7 +23,7 @@
  */
 
 #include "../openborscript/config.h"
-#include "fab/fab_prof.h"
+#include "any/any_prof.h"
 #include "Interpreter.h"
 #include "ImportCache.h"
 #include <string.h>
@@ -364,9 +364,9 @@ HRESULT Interpreter_Call(Interpreter *pinterpreter) {
        currentCall->ptheJumpTarget) {
         pinterpreter->pCurrentInstruction = currentCall->ptheJumpTarget;
 
-        FAB_PROF_ENTER(pinterpreter, currentCall);
+        ANY_PROF_ENTER(pinterpreter, currentCall);
         hr = Interpreter_EvaluateCall(pinterpreter);
-        FAB_PROF_LEAVE();
+        ANY_PROF_LEAVE();
     
     } else if(currentCall->jumpTargetType == INSTRUCTION_TARGET_FUNCTION &&
               currentCall->functionRef) {
@@ -378,9 +378,9 @@ HRESULT Interpreter_Call(Interpreter *pinterpreter) {
 
         pretvar = currentCall->theVal;
 
-        FAB_PROF_ENTER(pinterpreter, currentCall);
+        ANY_PROF_ENTER(pinterpreter, currentCall);
         hr = currentCall->functionRef(parameters, &pretvar, paramCount);
-        FAB_PROF_LEAVE();
+        ANY_PROF_LEAVE();
 
         if(FAILED(hr)) {
             

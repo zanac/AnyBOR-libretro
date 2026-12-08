@@ -317,9 +317,9 @@ void ImportCache_Clear()
     List_Clear(&imports);
 }
 
-#ifdef FAB
+#ifdef ANY_EXT
 /*
- * FAB profiler (fab/fab.c): name of an imported script function from its
+ * ANY_EXT profiler (any/any.c): name of an imported script function from its
  * entry point, or NULL. Linear, used once per function (the profiler caches).
  */
 const char *ImportCache_NameOf(const void *target)

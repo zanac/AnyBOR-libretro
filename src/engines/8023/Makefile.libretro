@@ -124,8 +124,8 @@ CFLAGS += -fcommon
 CFLAGS += -fno-stack-protector
 CFLAGS += -Wno-unused-result -Wno-unused-but-set-variable -Wno-unused-variable
 CFLAGS += -DOV_EXCLUDE_STATIC_CALLBACKS
-# FAB: native script extensions (fab/README.md)
-CFLAGS += -DFAB
+# ANY_EXT: native script extensions (any/README.md)
+CFLAGS += -DANY_EXT
 CFLAGS += $(USER_CFLAGS)
 # one section per function/datum so the final core link can --gc-sections
 # the library-grade dead weight (unused nestegg/dlmalloc/scriptlib entry
