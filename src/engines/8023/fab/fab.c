@@ -3808,7 +3808,11 @@ static void fab_sc_fx(s_screen *scr, int x, int y, void *arg)
 }
 
 /* sprite queue callback: the streaks of an emitter (stretched billboards
-   along -x or +x: horizontal, length and width in world units) */
+   along -x or +x: horizontal, length and width in world units). The
+   material is Unity's Default-Particle, a round soft blob: stretched, it
+   fades to nothing at the ends and at the edges. Its coverage is
+   approximated by (1 - r^2)^2 of the distance r from the centre (1 at the
+   rim); a flat rectangle made the streaks hard lines that flashed by.) */
 static void fab_sc_streaks(s_screen *scr, int x, int y, void *arg)
 {
     fab_sc_emitter *e = (fab_sc_emitter *)arg;
@@ -3831,9 +3835,9 @@ static void fab_sc_streaks(s_screen *scr, int x, int y, void *arg)
         int c0 = x + (int)floorf(((xa < xb ? xa : xb) - fab_sc.x0) * FAB_SC_PPU);
         int c1 = x + (int)floorf(((xa < xb ? xb : xa) - fab_sc.x0) * FAB_SC_PPU);
         int r0 = y + (int)floorf((fab_sc.top - (p->y + p->z)) * FAB_SC_PPU - w * 0.5f + 0.5f);
-        unsigned a = (unsigned)(p->a * 255.0f + 0.5f);
+        float pa = p->a, cx = (c0 + c1) * 0.5f, hl = (c1 - c0) * 0.5f, cy = r0 + w * 0.5f, hw = w * 0.5f;
 
-        if(!a)
+        if(pa <= 0.0f || hl <= 0.0f)
         {
             continue;
         }
@@ -3848,6 +3852,7 @@ static void fab_sc_streaks(s_screen *scr, int x, int y, void *arg)
         for(j = r0; j < r0 + w; j++)
         {
             unsigned char *d;
+            float v = (j + 0.5f - cy) / hw;
 
             if(j < 0 || j >= scr->height)
             {
@@ -3856,6 +3861,19 @@ static void fab_sc_streaks(s_screen *scr, int x, int y, void *arg)
             d = (unsigned char *)scr->data + ((size_t)j * scr->width + c0) * 4;
             for(i = c0; i < c1; i++, d += 4)
             {
+                float u = (i + 0.5f - cx) / hl, r2 = u * u + v * v, f;
+                unsigned a;
+
+                if(r2 >= 1.0f)
+                {
+                    continue;
+                }
+                f = (1.0f - r2) * (1.0f - r2);
+                a = (unsigned)(pa * f * 255.0f + 0.5f);
+                if(!a)
+                {
+                    continue;
+                }
                 d[0] = (unsigned char)((255 * a + d[0] * (255 - a) + 127) / 255);
                 d[1] = (unsigned char)((255 * a + d[1] * (255 - a) + 127) / 255);
                 d[2] = (unsigned char)((255 * a + d[2] * (255 - a) + 127) / 255);
