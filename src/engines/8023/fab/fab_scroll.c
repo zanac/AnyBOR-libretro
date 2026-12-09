@@ -1,5 +1,5 @@
 /*
- * any/fab_scroll.c - Scrolling background layers and emitters.
+ * fab/fab_scroll.c - Scrolling background layers and emitters.
  * Part of any.c: #included by it, not compiled on its own.
  */
 

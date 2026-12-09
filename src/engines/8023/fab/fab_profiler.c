@@ -1,5 +1,5 @@
 /*
- * any/fab_profiler.c - Script and native function profiler.
+ * fab/fab_profiler.c - Script and native function profiler.
  * Part of any.c: #included by it, not compiled on its own.
  */
 

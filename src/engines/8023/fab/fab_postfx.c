@@ -1,5 +1,5 @@
 /*
- * any/fab_grade_enable.c - Post effects: colour grading, bloom, flare, vignette, grayscale, lo-fi palette.
+ * fab/fab_postfx.c - Post effects: colour grading, bloom, flare, vignette, grayscale, lo-fi palette.
  * Part of any.c: #included by it, not compiled on its own.
  */
 

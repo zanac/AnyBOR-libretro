@@ -1,5 +1,5 @@
 /*
- * any/fab_fx.c - Procedural pixel effects of scroll pieces (sea, debris, sky) and the fade quad.
+ * fab/fab_fx.c - Procedural pixel effects of scroll pieces (sea, debris, sky) and the fade quad.
  * Part of any.c: #included by it, not compiled on its own.
  */
 

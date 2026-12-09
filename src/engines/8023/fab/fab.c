@@ -69,16 +69,16 @@
 
 #include <time.h>
 #include <math.h>
-#include "any/fab_prof.h"
+#include "fab/fab_prof.h"
 
 #include "png.h"
 
 /* The modules (one translation unit with openborscript.c: they share its internals) */
-#include "any/fab_helpers.c"
-#include "any/fab_profiler.c"
-#include "any/fab_nav.c"
-#include "any/fab_camera_override.c"
-#include "any/fab_grade_enable.c"
-#include "any/fab_scroll.c"
-#include "any/fab_fx.c"
-#include "any/fab_register.c"
+#include "fab/fab_helpers.c"
+#include "fab/fab_profiler.c"
+#include "fab/fab_nav.c"
+#include "fab/fab_camera.c"
+#include "fab/fab_postfx.c"
+#include "fab/fab_scroll.c"
+#include "fab/fab_fx.c"
+#include "fab/fab_register.c"

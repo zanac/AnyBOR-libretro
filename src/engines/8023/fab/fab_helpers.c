@@ -1,5 +1,5 @@
 /*
- * any/fab_helpers.c - Script argument and return helpers shared by every module.
+ * fab/fab_helpers.c - Script argument and return helpers shared by every module.
  * Part of any.c: #included by it, not compiled on its own.
  */
 

@@ -1,5 +1,5 @@
 /*
- * any/fab_register.c - Registration of the script functions.
+ * fab/fab_register.c - Registration of the script functions.
  * Part of any.c: #included by it, not compiled on its own.
  */
 
