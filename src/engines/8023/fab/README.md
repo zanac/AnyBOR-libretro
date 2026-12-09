@@ -1,6 +1,6 @@
-# ANY_EXT: native script extensions for the 8023 engine
+# FAB_EXT: native script extensions for the 8023 engine
 
-ANY_EXT is a set of C functions that OpenBOR scripts can call. They exist for
+FAB_EXT is a set of C functions that OpenBOR scripts can call. They exist for
 script-driven mods: mods whose logic (AI, physics, camera, effects) runs in
 OpenBOR script every frame, where the interpreter is too slow for work such
 as path finding or per-pixel effects. Every function is generic: nothing in
@@ -14,7 +14,7 @@ on it: https://youtu.be/sNiEi3Vt1Pk).
 
 Nothing:
 
-* every function is named `any_*`, a prefix no stock builtin uses, so no
+* every function is named `fab_*`, a prefix no stock builtin uses, so no
   existing script calls them;
 * the engine hooks below do nothing until a script calls the matching
   function (the camera, the post effects, the scrolling backgrounds and the
@@ -22,22 +22,22 @@ Nothing:
 * the one change that applies to every mod, skipping the platform scans,
   returns exactly what the scans would return (see below).
 
-Everything is compiled only with `-DANY_EXT` (`Makefile.libretro`); without
+Everything is compiled only with `-DFAB_EXT` (`Makefile.libretro`); without
 it the engine is the stock one.
 
 ## Files and hooks
 
 * `any.c`: the functions; `#include`d at the end of `openborscript.c` (it
   uses the script variant and array internals).
-* `any_prof.h`: the profiler's hooks for the interpreter.
-* Hooks in stock files, all inside `#ifdef ANY_EXT`:
-  * `source/openborscript/index.c`: `any_register_functions()` adds the
+* `fab_prof.h`: the profiler's hooks for the interpreter.
+* Hooks in stock files, all inside `#ifdef FAB_EXT`:
+  * `source/openborscript/index.c`: `fab_register_functions()` adds the
     functions to the builtin list (`Script_LoadSystemFunctions`);
   * `source/scriptlib/Interpreter.c`: profiler enter/leave around function
-    calls (`ANY_PROF_ENTER` / `ANY_PROF_LEAVE`, empty while it is off);
+    calls (`FAB_PROF_ENTER` / `FAB_PROF_LEAVE`, empty while it is off);
   * `source/scriptlib/ImportCache.c`: names of imported script functions,
     for the profiler's report;
-  * `openbor.c`: `any_camera_apply()` after `update_scroller()`; the post
+  * `openbor.c`: `fab_camera_apply()` after `update_scroller()`; the post
     effects split the final `spriteq_draw()` in two; the platform counter;
   * `source/gamelib/spriteq.c` / `.h`: a queue entry that calls a C function
     at its place in the depth order (`spriteq_add_callback`), used by the
@@ -55,7 +55,7 @@ ground, every frame) runs four `checkbase()` and four
 `check_platform_between()`, each a scan of the whole entity list: eight
 O(entities) scans per entity, O(entities²) per frame. A mod with many
 entities and no `platform` in any model pays all of it for nothing. With
-ANY_EXT, model loading counts the animations that get platform data (the
+FAB_EXT, model loading counts the animations that get platform data (the
 only place `animation->platform` is allocated); while the count is 0 every
 `check_platform*()` returns NULL at once, which is exactly what the scan
 would find. Mods that use platforms are unaffected.
@@ -69,10 +69,10 @@ about 18 fps before, 120-150 fps after.
 void main()
 {
     void out = array(2);
-    int h = any_nav_load("data/levels/street/walkmap.txt");
+    int h = fab_nav_load("data/levels/street/walkmap.txt");
 
     /* first corner of the path from the hero to the exit */
-    if (any_nav_path(h, hx, hz, exitx, exitz, 0.0, out))
+    if (fab_nav_find_path(h, hx, hz, exitx, exitz, 0.0, out))
     {
         /* walk toward (get(out, 0), get(out, 1)) */
     }
@@ -90,12 +90,12 @@ the game running.
 
 | Function | Description |
 | --- | --- |
-| `any_profile(on)` | `1`: reset the counters and start; `0`: stop |
-| `any_profile_dump(n)` | print to the log the `n` functions (script or native) with the most self time: self ms, total ms, calls, µs per call |
+| `fab_profiler_enable(on)` | `1`: reset the counters and start; `0`: stop |
+| `fab_profiler_report(n)` | print to the log the `n` functions (script or native) with the most self time: self ms, total ms, calls, µs per call |
 
 While the profiler is on, a native function that fails (the interpreter's
 "Script function 'x' returned an exception") also prints the script call
-stack, outermost first (`script stack (any_profile): a > b > c`).
+stack, outermost first (`script stack (fab_profiler_enable): a > b > c`).
 
 Script functions are named from the import cache (`script@<address>` for
 functions of the calling script itself).
@@ -121,26 +121,26 @@ in `[ylo, yhi]` while it is on. Units are whatever the mod uses.
 
 | Function | Description |
 | --- | --- |
-| `any_nav_load(path)` | load a map from the pak; returns a handle (the same one for the same path), 0 on error |
-| `any_nav_free(h)` | forget a map (patches back to their file state on the next load) |
-| `any_nav_sample(h, x, y, z, maxd, climb, out)` | nearest walkable point within `maxd`; distance = plan distance plus the height difference beyond `climb`; writes `out[0..2]` = x, y, z; returns 1 or 0 |
-| `any_nav_floor(h, x, y, z)` | floor height under (x, z): the highest at most 1 above `y`; `y` when there is none |
-| `any_nav_raycast(h, ax, az, bx, bz, y, step, out)` | march from a to b in `step` units; returns 1 when the way is blocked; `out[0..1]` = last walkable point (b when clear) |
-| `any_nav_patch(h, name, on)` | switch every patch of that name; returns 1 if found |
-| `any_nav_path(h, ax, az, bx, bz, y, out [, by])` | the first corner of a shortest walkable path from a to b, as Unity's `NavMesh.CalculatePath` gives it to an agent: A* on the map's cells (8 neighbours) within 20 units around both points, then the farthest path cell seen in a straight line from a. A point off the map is first moved to its nearest walkable point; an answer equal to a itself (a point on the edge of two columns) is never given. Writes `out[0..1]`; returns 1 when a path exists (out = b itself when the way is clear), 0 when there is none (out = b). With `by`, b stands on the floor at height `by` (a balcony over the floor a stands on, reached by its stairs): the search keeps two floors per cell and ends on b's floor (within 1.5 units of `by`). The answer is cached while a and b stay in their cells |
+| `fab_nav_load(path)` | load a map from the pak; returns a handle (the same one for the same path), 0 on error |
+| `fab_nav_unload(h)` | forget a map (patches back to their file state on the next load) |
+| `fab_nav_nearest_point(h, x, y, z, maxd, climb, out)` | nearest walkable point within `maxd`; distance = plan distance plus the height difference beyond `climb`; writes `out[0..2]` = x, y, z; returns 1 or 0 |
+| `fab_nav_floor_height(h, x, y, z)` | floor height under (x, z): the highest at most 1 above `y`; `y` when there is none |
+| `fab_nav_trace_line(h, ax, az, bx, bz, y, step, out)` | march from a to b in `step` units; returns 1 when the way is blocked; `out[0..1]` = last walkable point (b when clear) |
+| `fab_nav_set_patch(h, name, on)` | switch every patch of that name; returns 1 if found |
+| `fab_nav_find_path(h, ax, az, bx, bz, y, out [, by])` | the first corner of a shortest walkable path from a to b, as Unity's `NavMesh.CalculatePath` gives it to an agent: A* on the map's cells (8 neighbours) within 20 units around both points, then the farthest path cell seen in a straight line from a. A point off the map is first moved to its nearest walkable point; an answer equal to a itself (a point on the edge of two columns) is never given. Writes `out[0..1]`; returns 1 when a path exists (out = b itself when the way is clear), 0 when there is none (out = b). With `by`, b stands on the floor at height `by` (a balcony over the floor a stands on, reached by its stairs): the search keeps two floors per cell and ends on b's floor (within 1.5 units of `by`). The answer is cached while a and b stay in their cells |
 
 ### Camera
 
 | Function | Description |
 | --- | --- |
-| `any_camera(on, x, y)` | `1`: the engine's scroll position is set to (x, y) pixels every frame, after the engine's own scrolling; the level position follows x, so `at` spawns still work; `0`: back to the engine's scrolling |
+| `fab_camera_override(on, x, y)` | `1`: the engine's scroll position is set to (x, y) pixels every frame, after the engine's own scrolling; the level position follows x, so `at` spawns still work; `0`: back to the engine's scrolling |
 
 ### Game
 
 | Function | Description |
 | --- | --- |
-| `any_quit()` | quits the game (a main menu's QUIT): the engine shuts down as on exit (save file, logs), then the frontend closes the core (`RETRO_ENVIRONMENT_SHUTDOWN`); never returns |
-| `any_rumble(port, msec)` | the pad of player `port` (0-3) vibrates for `msec` milliseconds through the libretro rumble interface, when the player's rumble option is on; a later call replaces a running one; `msec` 0 stops it |
+| `fab_quit_game()` | quits the game (a main menu's QUIT): the engine shuts down as on exit (save file, logs), then the frontend closes the core (`RETRO_ENVIRONMENT_SHUTDOWN`); never returns |
+| `fab_pad_rumble(port, msec)` | the pad of player `port` (0-3) vibrates for `msec` milliseconds through the libretro rumble interface, when the player's rumble option is on; a later call replaces a running one; `msec` 0 stops it |
 
 ### Post effects
 
@@ -152,17 +152,17 @@ other mods are not affected.
 
 | Function | Description |
 | --- | --- |
-| `any_postfx_load(lut, curves)` | `lut`: a file of N³ RGB bytes (any N up to 256), node (r, g, b) at byte `((b·N + g)·N + r)·3`, looked up trilinearly before the bloom (results cached per colour); `curves`: an optional file of 3 × 256 bytes (R, G, B tables) applied after the bloom, `""` for none. Returns 1 on success |
-| `any_postfx(on, curves)` | enable / disable; `curves` 0 skips the tables (e.g. a scene where the game disables its curves) |
-| `any_postfx_bloom(intensity, threshold [, spread])` | Unity Standard Assets `Bloom` (quality High, 2 blur iterations, spread 2.5, Add): 4×4 max to a quarter-size image, [1, 2, 1] tent, `max(c − threshold, 0)`, two cumulative 9-tap blurs combined with max, tent, two bilinear 2× upsamples, `+ intensity ·` the result. Intensity 0 turns it off; `spread` (default 2.5) is the blur's tap distance |
-| `any_postfx_flare(intensity, threshold, saturation, r, g, b, a, stretch)` | the Bloom's anamorphic lens flare: horizontal streaks of the parts brighter than `threshold`, desaturated by `saturation`, stretched by `stretch`, tinted by (r, g, b) × a × intensity and added to the bloom. Intensity 0 turns it off; `any_postfx_load` turns it off too |
-| `any_postfx_post(lut)` | a second N³ table applied after the bloom and the bullet time (same format as `any_postfx_load`); `""` clears it |
-| `any_postfx_vignette(on, cx, cy, sharp, dark, contrast, kr, kg, kb, edge)` | Colorful `CC_ContrastVignette` after the post table, static weights per pixel; `on` 0 turns it off |
-| `any_postfx_zsplit(z)` | sprite-queue z where the grading stops (default `HUD_Z`) |
-| `any_postfx_bullet(vig, darkness, sharpness, contrast, red, density, box, aspect)` | a "bullet time" look after the bloom: a contrast vignette centred at (0.71, 0.5) (`vig` 1; `darkness`, `sharpness`, `contrast`, `red` its red coefficient), black letterbox bars to `aspect` (`box` 1), an orange photo filter (1, 0.5, 0.2) at `density` (above 0.01) and the `any_postfx_lofi` palette with it. All 0 turns it off |
-| `any_postfx_lofi(lut [, amount])` | the palette used by `any_postfx_bullet`: a 16³ RGB file (same node order as `any_postfx_load`), point sampled, mixed in by `amount` (default 0.17) |
-| `any_postfx_screenquad(fade, time [, noise])` | a dissolving fade-out over the graded frame: per pixel, the screen's u coordinate is pushed right by `3 · fade · (n + 0.2)`, where n is a noise texture (`noise`: 512 × 512 bytes, top row first, loaded once) sampled at a position that waves with `time`; what goes past the right edge is black. `fade` 0 turns it off |
-| `any_postfx_grayscale(amount)` | Colorful `Grayscale` after the grading and the bloom: `rgb = lerp(rgb, 0.299 r + 0.587 g + 0.114 b, amount)`, below the z split; works with the grading off (the frame is then only greyed); 0 = off |
+| `fab_grade_load(lut, curves)` | `lut`: a file of N³ RGB bytes (any N up to 256), node (r, g, b) at byte `((b·N + g)·N + r)·3`, looked up trilinearly before the bloom (results cached per colour); `curves`: an optional file of 3 × 256 bytes (R, G, B tables) applied after the bloom, `""` for none. Returns 1 on success |
+| `fab_grade_enable(on, curves)` | enable / disable; `curves` 0 skips the tables (e.g. a scene where the game disables its curves) |
+| `fab_bloom_set(intensity, threshold [, spread])` | Unity Standard Assets `Bloom` (quality High, 2 blur iterations, spread 2.5, Add): 4×4 max to a quarter-size image, [1, 2, 1] tent, `max(c − threshold, 0)`, two cumulative 9-tap blurs combined with max, tent, two bilinear 2× upsamples, `+ intensity ·` the result. Intensity 0 turns it off; `spread` (default 2.5) is the blur's tap distance |
+| `fab_flare_set(intensity, threshold, saturation, r, g, b, a, stretch)` | the Bloom's anamorphic lens flare: horizontal streaks of the parts brighter than `threshold`, desaturated by `saturation`, stretched by `stretch`, tinted by (r, g, b) × a × intensity and added to the bloom. Intensity 0 turns it off; `fab_grade_load` turns it off too |
+| `fab_grade_load_final(lut)` | a second N³ table applied after the bloom and the bullet time (same format as `fab_grade_load`); `""` clears it |
+| `fab_vignette_set(on, cx, cy, sharp, dark, contrast, kr, kg, kb, edge)` | Colorful `CC_ContrastVignette` after the post table, static weights per pixel; `on` 0 turns it off |
+| `fab_grade_set_split_z(z)` | sprite-queue z where the grading stops (default `HUD_Z`) |
+| `fab_cinematic_set(vig, darkness, sharpness, contrast, red, density, box, aspect)` | a "bullet time" look after the bloom: a contrast vignette centred at (0.71, 0.5) (`vig` 1; `darkness`, `sharpness`, `contrast`, `red` its red coefficient), black letterbox bars to `aspect` (`box` 1), an orange photo filter (1, 0.5, 0.2) at `density` (above 0.01) and the `fab_cinematic_load_palette` palette with it. All 0 turns it off |
+| `fab_cinematic_load_palette(lut [, amount])` | the palette used by `fab_cinematic_set`: a 16³ RGB file (same node order as `fab_grade_load`), point sampled, mixed in by `amount` (default 0.17) |
+| `fab_dissolve_set(fade, time [, noise])` | a dissolving fade-out over the graded frame: per pixel, the screen's u coordinate is pushed right by `3 · fade · (n + 0.2)`, where n is a noise texture (`noise`: 512 × 512 bytes, top row first, loaded once) sampled at a position that waves with `time`; what goes past the right edge is black. `fade` 0 turns it off |
+| `fab_grayscale_set(amount)` | Colorful `Grayscale` after the grading and the bloom: `rgb = lerp(rgb, 0.299 r + 0.587 g + 0.114 b, amount)`, below the z split; works with the grading off (the frame is then only greyed); 0 = off |
 
 Cost: about 3.5 ms per 640×360 frame on the build machine (one thread).
 Against an exact floating-point reference of the same chain the engine
@@ -212,7 +212,7 @@ shows them; it is on the anim's layer. A piece's alpha (default 1) scales
 its image's alpha. A `uv <px per second> "<path>"` line (after the pieces)
 makes the pieces at or below the path scroll their image left at that
 speed, wrapping: a material whose texture offset moves with time (Unity
-`_Time`, the game seconds of `any_scroll_frame`).
+`_Time`, the game seconds of `fab_scroll_update`).
 
 An `fx` line (after a piece) draws that piece with a native port of a
 pixel shader, per pixel on the 32-bit screen (point sampling,
@@ -221,9 +221,9 @@ trigonometry from a table):
 
 | kind | shader | the piece's image | `<image>` | parameters |
 | --- | --- | --- | --- | --- |
-| 1 | animated sea (a tile scrolled and wobbled by a texture) | the tile (repeat) | its `_AnimTex` (repeat, same size) | p0 `_Scroll` (set by `any_scroll_fx`) |
+| 1 | animated sea (a tile scrolled and wobbled by a texture) | the tile (repeat) | its `_AnimTex` (repeat, same size) | p0 `_Scroll` (set by `fab_scroll_set_effect_param`) |
 | 2 | floating debris (a sprite bobbing on the waterline) | the sprite, unprojected | its `_AnimTex` region (same size, clamped) | p0 `_waveAmp`, p1 `_waveFreq`, p2-3 the drawn rectangle (w, h), p4-9 its pixel centre → image px (affine), p10-15 image px → uv (affine) |
-| 3 | sky with dawn (a night sky, a moon, a day image and a sun blended by `_Dawn`) | `_MainTex` (point, repeat) | `_Moon` (point, clamp) | p0 `_Dawn` (set by `any_scroll_fx`), p1 the image of `_Day` (bilinear, repeat), p2 of `_Sun` (bilinear, clamp) |
+| 3 | sky with dawn (a night sky, a moon, a day image and a sun blended by `_Dawn`) | `_MainTex` (point, repeat) | `_Moon` (point, clamp) | p0 `_Dawn` (set by `fab_scroll_set_effect_param`), p1 the image of `_Day` (bilinear, repeat), p2 of `_Sun` (bilinear, clamp) |
 
 The sea's static per-texel terms are computed once (a table of 16 floats a
 texel); its output is opaque, the debris' premultiplied (`Blend One
@@ -235,18 +235,18 @@ every other frame from a cache of its pixels (piece-local, so the debris
 keep moving): a slow device. The sky (opaque, the piece's alpha blends it)
 is rendered into a cache when `_Dawn` changes.
 
-Origin: the three `fx` kinds and the `any_postfx_screenquad` fade
+Origin: the three `fx` kinds and the `fab_dissolve_set` fade
 reimplement pixel shaders of a third-party game, written from their compiled
 code; their uniform names (`_AnimTex`, `_Scroll`, `_Dawn`, ...) are kept.
 
 | Function | Description |
 | --- | --- |
-| `any_scroll_load(path)` | load a scroll file (`""` unloads); the same path again resets it (layers back, recyclers to their file state); returns 1 on success |
-| `any_scroll_active(path, on)` | switch a recycler (its object's active state); 1 if found |
-| `any_scroll_show(path, on)` | show / hide every piece at or below that object path; returns the count |
-| `any_scroll_offset(path, dx, dy)` | draw a layer moved by (dx, dy) world units (a rigid layer no recycler moves, e.g. a shaking vehicle) |
-| `any_scroll_anim(root, t)` | the clip of an animated root at t seconds (frame 1 + t · fps, the last one held); t < 0: the rest pose (frame 0); 1 if found |
-| `any_scroll_alpha(path, a)` | the opacity (0…1) of every piece at or below that object path (the image's alpha × a); returns the count |
-| `any_scroll_uv(path, px)` | the image of every piece at or below that path drawn shifted left by px, wrapping (set by hand; a `uv` line moves it by itself); returns the count |
-| `any_scroll_fx(path, k, value)` | parameter k of the native shader of every fx piece at or below that path (the sea's `_Scroll`: k 0); returns the count |
-| `any_scroll_frame(dt, camleft)` | once per frame: move and recycle (camleft: world x of the screen's left edge), then queue the shown pieces |
+| `fab_scroll_load(path)` | load a scroll file (`""` unloads); the same path again resets it (layers back, recyclers to their file state); returns 1 on success |
+| `fab_scroll_set_recycler_active(path, on)` | switch a recycler (its object's active state); 1 if found |
+| `fab_scroll_set_visible(path, on)` | show / hide every piece at or below that object path; returns the count |
+| `fab_scroll_set_offset(path, dx, dy)` | draw a layer moved by (dx, dy) world units (a rigid layer no recycler moves, e.g. a shaking vehicle) |
+| `fab_scroll_set_clip_time(root, t)` | the clip of an animated root at t seconds (frame 1 + t · fps, the last one held); t < 0: the rest pose (frame 0); 1 if found |
+| `fab_scroll_set_alpha(path, a)` | the opacity (0…1) of every piece at or below that object path (the image's alpha × a); returns the count |
+| `fab_scroll_set_texture_shift(path, px)` | the image of every piece at or below that path drawn shifted left by px, wrapping (set by hand; a `uv` line moves it by itself); returns the count |
+| `fab_scroll_set_effect_param(path, k, value)` | parameter k of the native shader of every fx piece at or below that path (the sea's `_Scroll`: k 0); returns the count |
+| `fab_scroll_update(dt, camleft)` | once per frame: move and recycle (camleft: world x of the screen's left edge), then queue the shown pieces |

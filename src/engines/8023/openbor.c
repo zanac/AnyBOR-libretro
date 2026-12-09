@@ -74,15 +74,15 @@
 #include <ctype.h>
 #include <limits.h>
 
-#ifdef ANY_EXT
-/* ANY_EXT: animations with platform data ever loaded (only model loading
+#ifdef FAB_EXT
+/* FAB_EXT: animations with platform data ever loaded (only model loading
    allocates animation->platform). None: no entity can be a platform, so
    the scans over ent_list below find nothing - skip them (check_edge runs
    eight of them per entity per frame: O(entities^2)). */
-static int any_platform_anims = 0;
-#define ANY_NO_PLATFORMS (any_platform_anims == 0)
+static int fab_platform_anims = 0;
+#define FAB_NO_PLATFORMS (fab_platform_anims == 0)
 #else
-#define ANY_NO_PLATFORMS 0
+#define FAB_NO_PLATFORMS 0
 #endif
 
 #define NaN 0xAAAAAAAA
@@ -12370,8 +12370,8 @@ int addframe(s_addframe_data* data) {
     // Platform
     if(data->platform[PLATFORM_HEIGHT]) { //height
         if(!data->animation->platform) {
-#ifdef ANY_EXT
-            any_platform_anims++;
+#ifdef FAB_EXT
+            fab_platform_anims++;
 #endif
             data->animation->platform = malloc(data->framecount * sizeof(*data->animation->platform));
             memset(data->animation->platform, 0, data->framecount * sizeof(*data->animation->platform));
@@ -30158,7 +30158,7 @@ entity *check_platform_between(float x, float z, float amin, float amax, entity 
     entity *plat = NULL;
     int i;
 
-    if(level == NULL || ANY_NO_PLATFORMS)
+    if(level == NULL || FAB_NO_PLATFORMS)
     {
         return NULL;
     }
@@ -30184,7 +30184,7 @@ entity *check_platform_above(float x, float z, float a, entity *exclude)
     entity *plat = NULL;
     int i, ind;
 
-    if(level == NULL || ANY_NO_PLATFORMS)
+    if(level == NULL || FAB_NO_PLATFORMS)
     {
         return NULL;
     }
@@ -30213,7 +30213,7 @@ entity *check_platform_below(float x, float z, float a, entity *exclude)
     entity *plat = NULL;
     int i, ind;
 
-    if(level == NULL || ANY_NO_PLATFORMS)
+    if(level == NULL || FAB_NO_PLATFORMS)
     {
         return NULL;
     }
@@ -30243,7 +30243,7 @@ entity *check_platform_above_entity(entity *e)
     entity *plat = NULL;
     int i, ind;
 
-    if(level == NULL || ANY_NO_PLATFORMS)
+    if(level == NULL || FAB_NO_PLATFORMS)
     {
         return NULL;
     }
@@ -30279,7 +30279,7 @@ entity *check_platform_below_entity(entity *e)
     entity *plat = NULL;
     int i, ind;
 
-    if(level == NULL || ANY_NO_PLATFORMS)
+    if(level == NULL || FAB_NO_PLATFORMS)
     {
         return NULL;
     }
@@ -30336,7 +30336,7 @@ float checkbase(float x, float z, float y, entity *ent)
 entity *check_platform(float x, float z, entity *exclude)
 {
     int i;
-    if(level == NULL || ANY_NO_PLATFORMS)
+    if(level == NULL || FAB_NO_PLATFORMS)
     {
         return NULL;
     }
@@ -51791,11 +51791,11 @@ void update(int ingame, int usevwait)
             if(ingame == 1)
             {
                 update_scroller();
-#ifdef ANY_EXT
+#ifdef FAB_EXT
                 {
-                    /* ANY_EXT camera override (any/any.c) */
-                    extern void any_camera_apply(void);
-                    any_camera_apply();
+                    /* FAB_EXT camera override (fab/fab.c) */
+                    extern void fab_camera_apply(void);
+                    fab_camera_apply();
                 }
 #endif
                 if(!freezeall)
@@ -51933,17 +51933,17 @@ void update(int ingame, int usevwait)
 
     /********** update screen **************/
 
-#ifdef ANY_EXT
+#ifdef FAB_EXT
     {
-        /* ANY_EXT post effects (any/any.c): the level is graded, the HUD drawn after */
-        extern int any_postfx_active(void);
-        extern int any_postfx_split(void);
-        extern void any_postfx_apply(s_screen *scr);
-        if(ingame == 1 && !_pause && any_postfx_active())
+        /* FAB_EXT post effects (fab/fab.c): the level is graded, the HUD drawn after */
+        extern int fab_postfx_active(void);
+        extern int fab_postfx_split(void);
+        extern void fab_postfx_apply(s_screen *scr);
+        if(ingame == 1 && !_pause && fab_postfx_active())
         {
-            spriteq_draw(vscreen, 0, MIN_INT, any_postfx_split() - 1, 0, 0);
-            any_postfx_apply(vscreen);
-            spriteq_draw(vscreen, 0, any_postfx_split(), MAX_INT, 0, 0);
+            spriteq_draw(vscreen, 0, MIN_INT, fab_postfx_split() - 1, 0, 0);
+            fab_postfx_apply(vscreen);
+            spriteq_draw(vscreen, 0, fab_postfx_split(), MAX_INT, 0, 0);
         }
         else
         {

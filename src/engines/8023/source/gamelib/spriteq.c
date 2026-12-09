@@ -38,8 +38,8 @@
 #define         SQT_CIRCLE      4
 #define         SQT_SHADOW      5 //current unused, use common sprite method instead
 #define         SQT_SCREEN      6
-#ifdef ANY_EXT
-#define         SQT_CALLBACK    7   // ANY_EXT: a C function draws at its place in the queue
+#ifdef FAB_EXT
+#define         SQT_CALLBACK    7   // FAB_EXT: a C function draws at its place in the queue
 #endif
 
 #define         SQ_MAX_PARAMS   3
@@ -54,7 +54,7 @@ typedef struct
     s_drawmethod drawmethod;
     int     params[SQ_MAX_PARAMS];
     int     type;
-#ifdef ANY_EXT
+#ifdef FAB_EXT
     void  (*cb)(s_screen *screen, int x, int y, void *arg);
 #endif
 } qstruct;
@@ -141,8 +141,8 @@ void spriteq_add_sprite(int x, int y, int z, int id, s_drawmethod *pdrawmethod, 
     ++spritequeue_len;
 }
 
-#ifdef ANY_EXT
-// ANY_EXT: cb(screen, x, y, arg) is called when the queue reaches (z, sortid)
+#ifdef FAB_EXT
+// FAB_EXT: cb(screen, x, y, arg) is called when the queue reaches (z, sortid)
 void spriteq_add_callback(int x, int y, int z, int sortid, void (*cb)(s_screen *screen, int x, int y, void *arg), void *arg)
 {
     if(spritequeue_len >= MAXQSPRITES || !cb)
@@ -370,7 +370,7 @@ void spriteq_draw(s_screen *screen, int newonly, int minz, int maxz, int dx, int
         case SQT_SCREEN: // draw a screen instead of sprite
             putscreen(screen, (s_screen *)(order[i]->frame), x, y, &(order[i]->drawmethod));
             break;
-#ifdef ANY_EXT
+#ifdef FAB_EXT
         case SQT_CALLBACK:
             order[i]->cb(screen, x, y, order[i]->frame);
             break;

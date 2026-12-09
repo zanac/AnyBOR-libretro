@@ -1,11 +1,11 @@
 /*
- * any/any_helpers.c - Script argument and return helpers shared by every module.
+ * any/fab_helpers.c - Script argument and return helpers shared by every module.
  * Part of any.c: #included by it, not compiled on its own.
  */
 
 /* ================================================================ helpers */
 
-static int any_arg_double(ScriptVariant **v, int i, int n, DOUBLE *out)
+static int fab_arg_double(ScriptVariant **v, int i, int n, DOUBLE *out)
 {
     if(i >= n || !v[i])
     {
@@ -14,7 +14,7 @@ static int any_arg_double(ScriptVariant **v, int i, int n, DOUBLE *out)
     return SUCCEEDED(ScriptVariant_DecimalValue(v[i], out));
 }
 
-static int any_arg_long(ScriptVariant **v, int i, int n, LONG *out)
+static int fab_arg_long(ScriptVariant **v, int i, int n, LONG *out)
 {
     if(i >= n || !v[i])
     {
@@ -23,7 +23,7 @@ static int any_arg_long(ScriptVariant **v, int i, int n, LONG *out)
     return SUCCEEDED(ScriptVariant_IntegerValue(v[i], out));
 }
 
-static const char *any_arg_str(ScriptVariant **v, int i, int n)
+static const char *fab_arg_str(ScriptVariant **v, int i, int n)
 {
     if(i >= n || !v[i] || v[i]->vt != VT_STR)
     {
@@ -32,7 +32,7 @@ static const char *any_arg_str(ScriptVariant **v, int i, int n)
     return StrCache_Get(v[i]->strVal);
 }
 
-static Varlist *any_arg_array(ScriptVariant **v, int i, int n)
+static Varlist *fab_arg_array(ScriptVariant **v, int i, int n)
 {
     Varlist *a;
 
@@ -48,7 +48,7 @@ static Varlist *any_arg_array(ScriptVariant **v, int i, int n)
     return a;
 }
 
-static void any_array_set_double(Varlist *a, int index, double value)
+static void fab_array_set_double(Varlist *a, int index, double value)
 {
     ScriptVariant tmp;
 
@@ -58,13 +58,13 @@ static void any_array_set_double(Varlist *a, int index, double value)
     Varlist_SetByIndex(a, index, &tmp);
 }
 
-static void any_ret_long(ScriptVariant **pretvar, LONG value)
+static void fab_ret_long(ScriptVariant **pretvar, LONG value)
 {
     ScriptVariant_ChangeType(*pretvar, VT_INTEGER);
     (*pretvar)->lVal = value;
 }
 
-static void any_ret_double(ScriptVariant **pretvar, double value)
+static void fab_ret_double(ScriptVariant **pretvar, double value)
 {
     ScriptVariant_ChangeType(*pretvar, VT_DECIMAL);
     (*pretvar)->dblVal = value;

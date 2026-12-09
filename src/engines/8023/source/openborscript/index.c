@@ -1893,11 +1893,11 @@ void Script_LoadSystemFunctions()
     List_InsertAfter(&theFunctionList,
                      (void *)openbor_getsaveinfo, "getsaveinfo");
 
-#ifdef ANY_EXT
+#ifdef FAB_EXT
     {
-        /* ANY_EXT: native script extensions (any/README.md) */
-        extern void any_register_functions(List *list);
-        any_register_functions(&theFunctionList);
+        /* FAB_EXT: native script extensions (fab/README.md) */
+        extern void fab_register_functions(List *list);
+        fab_register_functions(&theFunctionList);
     }
 #endif
 

@@ -1,5 +1,5 @@
 /*
- * any/any_scroll.c - Scrolling background layers and emitters.
+ * any/fab_scroll.c - Scrolling background layers and emitters.
  * Part of any.c: #included by it, not compiled on its own.
  */
 
@@ -30,7 +30,7 @@
  * between the two values) of the length back along d, at the depth.
  *
  * col, row: image top-left in level pixels at rest; x, half width: world
- * units (ANY_SC_PPU pixels each). A piece is drawn when it is on and its
+ * units (FAB_SC_PPU pixels each). A piece is drawn when it is on and its
  * layer's owner recycler (if any) is active. group 0 is queued below the
  * level's bglayers (z MIN_INT, negative sort ids in file order), 1 at its
  * depth (sorted with the entities), 2 below the fglayers (FRONTPANEL_Z).
@@ -40,15 +40,15 @@
  * (the image is the multiplier). The engine's sprites are 8-bit indexed.
  */
 
-#define ANY_SC_PPU 20.0f
-#define ANY_SC_CAMW 32.0f       /* CameraManager.WORLD_CAMERA_WIDTH */
-#define ANY_SC_MAXV 32
+#define FAB_SC_PPU 20.0f
+#define FAB_SC_CAMW 32.0f       /* CameraManager.WORLD_CAMERA_WIDTH */
+#define FAB_SC_MAXV 32
 
 typedef struct
 {
     int w, h;
     unsigned char *px;          /* RGBA */
-} any_sc_image;
+} fab_sc_image;
 
 typedef struct
 {
@@ -64,100 +64,100 @@ typedef struct
     unsigned fxstamp;           /* sea: the frame they were drawn, their rectangle */
     int fxc0, fxc1, fxr0, fxr1;
     float fp[16], finv[6];      /* the shader's parameters; debris: uv -> image px (inverse of fp[10..15]) */
-} any_sc_piece;
+} fab_sc_piece;
 
-static void any_fx_dry(any_sc_piece *q);
+static void fab_fx_dry(fab_sc_piece *q);
 
 typedef struct
 {
     int layer, nfr, fps, frame;
     char *path;
-} any_sc_anim;
+} fab_sc_anim;
 
 typedef struct
 {
     int owner, pad;
-    float off, ox, oy;          /* recycler motion; script offset (any_scroll_offset) */
+    float off, ox, oy;          /* recycler motion; script offset (fab_scroll_set_offset) */
     char *path;
-} any_sc_layer;
+} fab_sc_layer;
 
 typedef struct
 {
     int active, active0, margin, n;
-    int layer[ANY_SC_MAXV];
-    float v[ANY_SC_MAXV];
+    int layer[FAB_SC_MAXV];
+    float v[FAB_SC_MAXV];
     char *path;
-} any_sc_rec;
+} fab_sc_rec;
 
-#define ANY_SC_MAXP 256
+#define FAB_SC_MAXP 256
 
 typedef struct
 {
     float x, y, z, a, t;
-} any_sc_particle;
+} fab_sc_particle;
 
 typedef struct
 {
     int owner, depth, n;
     float x, y, z, d[3], u[3], v[3], radius, rate, life, speed, width, length, amin, amax, acc;
-    any_sc_particle p[ANY_SC_MAXP];
-} any_sc_emitter;
+    fab_sc_particle p[FAB_SC_MAXP];
+} fab_sc_emitter;
 
 static struct
 {
     char path[256];
     int nimg, nlayer, nrec, npiece, nemit, nanim, ok;
-    any_sc_anim *anim;
+    fab_sc_anim *anim;
     float x0, top;              /* "level <x0> <top>": game x of column 0, y + z of row 0 */
     float time;                 /* seconds since the file was loaded (Unity _Time.y of the fx shaders) */
-    any_sc_emitter *emit;
-    any_sc_image *img;
-    any_sc_layer *layer;
-    any_sc_rec *rec;
-    any_sc_piece *piece;
-} any_sc;
+    fab_sc_emitter *emit;
+    fab_sc_image *img;
+    fab_sc_layer *layer;
+    fab_sc_rec *rec;
+    fab_sc_piece *piece;
+} fab_sc;
 
-static void any_fx_free(void);
+static void fab_fx_free(void);
 
-static void any_sc_free(void)
+static void fab_sc_free(void)
 {
     int i;
 
-    for(i = 0; i < any_sc.nimg; i++)
+    for(i = 0; i < fab_sc.nimg; i++)
     {
-        free(any_sc.img[i].px);
+        free(fab_sc.img[i].px);
     }
-    for(i = 0; i < any_sc.nlayer; i++)
+    for(i = 0; i < fab_sc.nlayer; i++)
     {
-        free(any_sc.layer[i].path);
+        free(fab_sc.layer[i].path);
     }
-    for(i = 0; i < any_sc.nrec; i++)
+    for(i = 0; i < fab_sc.nrec; i++)
     {
-        free(any_sc.rec[i].path);
+        free(fab_sc.rec[i].path);
     }
-    for(i = 0; i < any_sc.npiece; i++)
+    for(i = 0; i < fab_sc.npiece; i++)
     {
-        free(any_sc.piece[i].path);
-        free(any_sc.piece[i].fr);
-        free(any_sc.piece[i].fxdry);
-        free(any_sc.piece[i].fxbuf);
+        free(fab_sc.piece[i].path);
+        free(fab_sc.piece[i].fr);
+        free(fab_sc.piece[i].fxdry);
+        free(fab_sc.piece[i].fxbuf);
     }
-    for(i = 0; i < any_sc.nanim; i++)
+    for(i = 0; i < fab_sc.nanim; i++)
     {
-        free(any_sc.anim[i].path);
+        free(fab_sc.anim[i].path);
     }
-    free(any_sc.anim);
-    free(any_sc.img);
-    free(any_sc.layer);
-    free(any_sc.rec);
-    free(any_sc.piece);
-    free(any_sc.emit);
-    memset(&any_sc, 0, sizeof(any_sc));
-    any_fx_free();
+    free(fab_sc.anim);
+    free(fab_sc.img);
+    free(fab_sc.layer);
+    free(fab_sc.rec);
+    free(fab_sc.piece);
+    free(fab_sc.emit);
+    memset(&fab_sc, 0, sizeof(fab_sc));
+    fab_fx_free();
 }
 
 /* the quoted tail of a line ("<path>"), or "" */
-static char *any_sc_quoted(const char *line)
+static char *fab_sc_quoted(const char *line)
 {
     const char *a = strchr(line, '"'), *b;
     char *r;
@@ -172,37 +172,37 @@ static char *any_sc_quoted(const char *line)
     return r;
 }
 
-static void any_sc_reset(void)
+static void fab_sc_reset(void)
 {
     int i;
 
-    for(i = 0; i < any_sc.nlayer; i++)
+    for(i = 0; i < fab_sc.nlayer; i++)
     {
-        any_sc.layer[i].off = 0;
-        any_sc.layer[i].ox = 0;
-        any_sc.layer[i].oy = 0;
+        fab_sc.layer[i].off = 0;
+        fab_sc.layer[i].ox = 0;
+        fab_sc.layer[i].oy = 0;
     }
-    for(i = 0; i < any_sc.nrec; i++)
+    for(i = 0; i < fab_sc.nrec; i++)
     {
-        any_sc.rec[i].active = any_sc.rec[i].active0;
+        fab_sc.rec[i].active = fab_sc.rec[i].active0;
     }
-    for(i = 0; i < any_sc.nemit; i++)
+    for(i = 0; i < fab_sc.nemit; i++)
     {
-        any_sc.emit[i].n = 0;
-        any_sc.emit[i].acc = 0;
+        fab_sc.emit[i].n = 0;
+        fab_sc.emit[i].acc = 0;
     }
-    for(i = 0; i < any_sc.nanim; i++)
+    for(i = 0; i < fab_sc.nanim; i++)
     {
-        any_sc.anim[i].frame = 0;
+        fab_sc.anim[i].frame = 0;
     }
-    any_sc.time = 0;
+    fab_sc.time = 0;
 }
 
 /* an RGBA PNG of the pak */
-static int any_sc_load_png(const char *file, any_sc_image *im)
+static int fab_sc_load_png(const char *file, fab_sc_image *im)
 {
     size_t len;
-    char *buf = any_read_file(file, &len);
+    char *buf = fab_read_file(file, &len);
     png_image pi;
 
     if(!buf)
@@ -232,15 +232,15 @@ static int any_sc_load_png(const char *file, any_sc_image *im)
     return 1;
 }
 
-static int any_sc_parse(const char *path)
+static int fab_sc_parse(const char *path)
 {
     size_t len;
-    char *buf = any_read_file(path, &len), *line, *next;
+    char *buf = fab_read_file(path, &len), *line, *next;
     int pass;
 
     if(!buf)
     {
-        printf("any_scroll_load: cannot open %s\n", path);
+        printf("fab_scroll_load: cannot open %s\n", path);
         return 0;
     }
     for(pass = 0; pass < 2; pass++)
@@ -269,7 +269,7 @@ static int any_sc_parse(const char *path)
             {
                 if(pass == 1)
                 {
-                    sscanf(line, "level %f %f", &any_sc.x0, &any_sc.top);
+                    sscanf(line, "level %f %f", &fab_sc.x0, &fab_sc.top);
                 }
             }
             else if(!strcmp(kw, "image"))
@@ -286,11 +286,11 @@ static int any_sc_parse(const char *path)
                             ni = n + 1;
                         }
                     }
-                    else if(n >= 0 && n < any_sc.nimg)
+                    else if(n >= 0 && n < fab_sc.nimg)
                     {
-                        if(!any_sc_load_png(file, &any_sc.img[n]))
+                        if(!fab_sc_load_png(file, &fab_sc.img[n]))
                         {
-                            printf("any_scroll_load: cannot load %s\n", file);
+                            printf("fab_scroll_load: cannot load %s\n", file);
                         }
                     }
                 }
@@ -299,10 +299,10 @@ static int any_sc_parse(const char *path)
             {
                 if(pass == 1)
                 {
-                    any_sc_layer *l = &any_sc.layer[nl];
+                    fab_sc_layer *l = &fab_sc.layer[nl];
 
                     sscanf(line, "layer %*d %d %d", &l->owner, &l->pad);
-                    l->path = any_sc_quoted(line);
+                    l->path = fab_sc_quoted(line);
                 }
                 nl++;
             }
@@ -310,22 +310,22 @@ static int any_sc_parse(const char *path)
             {
                 if(pass == 1)
                 {
-                    any_sc_rec *r = &any_sc.rec[nr];
+                    fab_sc_rec *r = &fab_sc.rec[nr];
                     char *p = line;
                     int k, used;
 
                     sscanf(p, "recycler %*d %d %d %d%n", &r->active0, &r->margin, &r->n, &used);
                     p += used;
-                    if(r->n > ANY_SC_MAXV)
+                    if(r->n > FAB_SC_MAXV)
                     {
-                        r->n = ANY_SC_MAXV;
+                        r->n = FAB_SC_MAXV;
                     }
                     for(k = 0; k < r->n; k++)
                     {
                         sscanf(p, "%d %f%n", &r->layer[k], &r->v[k], &used);
                         p += used;
                     }
-                    r->path = any_sc_quoted(line);
+                    r->path = fab_sc_quoted(line);
                 }
                 nr++;
             }
@@ -333,7 +333,7 @@ static int any_sc_parse(const char *path)
             {
                 if(pass == 1)
                 {
-                    any_sc_emitter *e = &any_sc.emit[ne];
+                    fab_sc_emitter *e = &fab_sc.emit[ne];
 
                     sscanf(line, "emitter %d %f %f %f %d %f %f %f %f %f %f %f %f %f %f %f %f %f %f %f %f %f",
                            &e->owner, &e->x, &e->y, &e->z, &e->depth, &e->d[0], &e->d[1], &e->d[2], &e->u[0],
@@ -346,14 +346,14 @@ static int any_sc_parse(const char *path)
             {
                 if(pass == 1)
                 {
-                    any_sc_piece *q = &any_sc.piece[np];
+                    fab_sc_piece *q = &fab_sc.piece[np];
                     int order;
 
                     q->alpha = 1;
                     q->anim = -1;
                     sscanf(line, "piece %d %d %d %d %d %d %d %d %f %f %d %f", &q->layer, &q->img, &q->col, &q->row,
                            &q->depth, &q->blend, &order, &q->group, &q->x0, &q->hw, &q->on, &q->alpha);
-                    q->path = any_sc_quoted(line);
+                    q->path = fab_sc_quoted(line);
                 }
                 np++;
             }
@@ -362,7 +362,7 @@ static int any_sc_parse(const char *path)
                 /* fx <kind> <second image> <p0> ... : the previous piece is drawn by a native shader */
                 if(pass == 1 && np > 0)
                 {
-                    any_sc_piece *q = &any_sc.piece[np - 1];
+                    fab_sc_piece *q = &fab_sc.piece[np - 1];
                     char *p = line;
                     int k, used;
 
@@ -386,17 +386,17 @@ static int any_sc_parse(const char *path)
 
                 if(pass == 1 && sscanf(line, "uv %f", &sp) == 1)
                 {
-                    char *path = any_sc_quoted(line);
+                    char *path = fab_sc_quoted(line);
                     size_t ln = strlen(path);
                     int k;
 
                     for(k = 0; k < np; k++)
                     {
-                        const char *pp = any_sc.piece[k].path;
+                        const char *pp = fab_sc.piece[k].path;
 
                         if(pp && !strncmp(pp, path, ln) && (pp[ln] == 0 || pp[ln] == '/'))
                         {
-                            any_sc.piece[k].uspeed = sp;
+                            fab_sc.piece[k].uspeed = sp;
                         }
                     }
                     free(path);
@@ -406,10 +406,10 @@ static int any_sc_parse(const char *path)
             {
                 if(pass == 1)
                 {
-                    any_sc_anim *an = &any_sc.anim[na];
+                    fab_sc_anim *an = &fab_sc.anim[na];
 
                     sscanf(line, "anim %*d %d %d %d", &an->layer, &an->nfr, &an->fps);
-                    an->path = any_sc_quoted(line);
+                    an->path = fab_sc_quoted(line);
                 }
                 na++;
             }
@@ -417,7 +417,7 @@ static int any_sc_parse(const char *path)
             {
                 if(pass == 1)
                 {
-                    any_sc_piece *q = &any_sc.piece[np];
+                    fab_sc_piece *q = &fab_sc.piece[np];
                     int order, used, k;
                     char *p = line, tok[64];
 
@@ -431,7 +431,7 @@ static int any_sc_parse(const char *path)
                     }
                     q->nfr = 0;
                     q->fr = NULL;
-                    q->path = any_sc_quoted(line);
+                    q->path = fab_sc_quoted(line);
                     /* frames up to the quoted path */
                     for(k = 0; sscanf(p, " %63s%n", tok, &used) == 1 && tok[0] != '"'; k++)
                     {
@@ -458,46 +458,46 @@ static int any_sc_parse(const char *path)
         free(copy);
         if(pass == 0)
         {
-            any_sc.nimg = ni;
-            any_sc.nlayer = nl;
-            any_sc.nrec = nr;
-            any_sc.npiece = np;
-            any_sc.nemit = ne;
-            any_sc.emit = calloc(ne ? ne : 1, sizeof(*any_sc.emit));
-            any_sc.nanim = na;
-            any_sc.anim = calloc(na ? na : 1, sizeof(*any_sc.anim));
-            any_sc.img = calloc(ni ? ni : 1, sizeof(*any_sc.img));
-            any_sc.layer = calloc(nl ? nl : 1, sizeof(*any_sc.layer));
-            any_sc.rec = calloc(nr ? nr : 1, sizeof(*any_sc.rec));
-            any_sc.piece = calloc(np ? np : 1, sizeof(*any_sc.piece));
+            fab_sc.nimg = ni;
+            fab_sc.nlayer = nl;
+            fab_sc.nrec = nr;
+            fab_sc.npiece = np;
+            fab_sc.nemit = ne;
+            fab_sc.emit = calloc(ne ? ne : 1, sizeof(*fab_sc.emit));
+            fab_sc.nanim = na;
+            fab_sc.anim = calloc(na ? na : 1, sizeof(*fab_sc.anim));
+            fab_sc.img = calloc(ni ? ni : 1, sizeof(*fab_sc.img));
+            fab_sc.layer = calloc(nl ? nl : 1, sizeof(*fab_sc.layer));
+            fab_sc.rec = calloc(nr ? nr : 1, sizeof(*fab_sc.rec));
+            fab_sc.piece = calloc(np ? np : 1, sizeof(*fab_sc.piece));
         }
     }
     free(buf);
     {
         int i;
 
-        for(i = 0; i < any_sc.npiece; i++)
+        for(i = 0; i < fab_sc.npiece; i++)
         {
-            any_sc_piece *q = &any_sc.piece[i];
-            any_sc_image *im = (q->img >= 0 && q->img < any_sc.nimg) ? &any_sc.img[q->img] : NULL;
+            fab_sc_piece *q = &fab_sc.piece[i];
+            fab_sc_image *im = (q->img >= 0 && q->img < fab_sc.nimg) ? &fab_sc.img[q->img] : NULL;
 
             q->alpha0 = q->alpha;
             if(q->fr)
             {
                 int k;
 
-                q->layer = any_sc.anim[q->anim].layer;
+                q->layer = fab_sc.anim[q->anim].layer;
                 for(k = 0; k < q->nfr; k++)
                 {
                     int n = q->fr[k * 3];
 
-                    if(n >= 0 && (n >= any_sc.nimg || !any_sc.img[n].px))
+                    if(n >= 0 && (n >= fab_sc.nimg || !fab_sc.img[n].px))
                     {
                         q->fr[k * 3] = -1;
                     }
                 }
             }
-            if(q->layer < 0 || q->layer >= any_sc.nlayer)
+            if(q->layer < 0 || q->layer >= fab_sc.nlayer)
             {
                 q->layer = 0;
             }
@@ -508,7 +508,7 @@ static int any_sc_parse(const char *path)
             }
             q->w = im ? im->w : 0;
             q->h = im ? im->h : 0;
-            if(q->fx && (q->fxaux < 0 || q->fxaux >= any_sc.nimg || !any_sc.img[q->fxaux].px))
+            if(q->fx && (q->fxaux < 0 || q->fxaux >= fab_sc.nimg || !fab_sc.img[q->fxaux].px))
             {
                 q->fx = 0;
             }
@@ -517,8 +517,8 @@ static int any_sc_parse(const char *path)
                 /* the sky: fp[1], fp[2] the images of _Day and _Sun */
                 int di = (int)q->fp[1], si = (int)q->fp[2];
 
-                if(di < 0 || di >= any_sc.nimg || !any_sc.img[di].px || si < 0 || si >= any_sc.nimg
-                   || !any_sc.img[si].px)
+                if(di < 0 || di >= fab_sc.nimg || !fab_sc.img[di].px || si < 0 || si >= fab_sc.nimg
+                   || !fab_sc.img[si].px)
                 {
                     q->fx = 0;
                 }
@@ -544,31 +544,31 @@ static int any_sc_parse(const char *path)
                     q->finv[3] = -d / det;
                     q->finv[4] = a / det;
                     q->finv[5] = (c * d - a * f) / det;
-                    any_fx_dry(q);
+                    fab_fx_dry(q);
                 }
             }
         }
     }
-    strncpy(any_sc.path, path, sizeof(any_sc.path) - 1);
-    any_sc.ok = 1;
+    strncpy(fab_sc.path, path, sizeof(fab_sc.path) - 1);
+    fab_sc.ok = 1;
     return 1;
 }
 
 /* sprite queue callback: the piece's image at (x, y) of a 32-bit screen */
-static void any_sc_blit(s_screen *scr, int x, int y, void *arg)
+static void fab_sc_blit(s_screen *scr, int x, int y, void *arg)
 {
-    any_sc_piece *q = (any_sc_piece *)arg;
-    any_sc_image *im;
+    fab_sc_piece *q = (fab_sc_piece *)arg;
+    fab_sc_image *im;
     int i, j, x0, y0, x1, y1;
 
-    if(!scr || scr->pixelformat != PIXEL_32 || q->img < 0 || q->img >= any_sc.nimg)
+    if(!scr || scr->pixelformat != PIXEL_32 || q->img < 0 || q->img >= fab_sc.nimg)
     {
         return;
     }
-    im = &any_sc.img[q->img];
+    im = &fab_sc.img[q->img];
     if(!im->px)
     {
-        fprintf(stderr, "any_sc_blit: image %d not loaded (%s)\n", q->img, q->path);
+        fprintf(stderr, "fab_sc_blit: image %d not loaded (%s)\n", q->img, q->path);
         return;
     }
     x0 = x < 0 ? 0 : x;

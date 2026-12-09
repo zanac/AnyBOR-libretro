@@ -1,5 +1,5 @@
 /*
- * any/any_nav.c - Navigation map: walkable area, floor height, ray casts, paths.
+ * any/fab_nav.c - Navigation map: walkable area, floor height, ray casts, paths.
  * Part of any.c: #included by it, not compiled on its own.
  */
 
@@ -23,14 +23,14 @@
 typedef struct
 {
     float z0, z1, y0, y1;
-} any_nav_iv;
+} fab_nav_iv;
 
 typedef struct
 {
     char name[128];
     int box, on;
     float cx, cz, a, b, c, s, ylo, yhi;
-} any_nav_patch_t;
+} fab_nav_patch_t;
 
 typedef struct
 {
@@ -38,16 +38,16 @@ typedef struct
     float x0, z0, cell;
     int ncols;
     int *first;             /* first interval of column i, ncols + 1 entries */
-    any_nav_iv *iv;
+    fab_nav_iv *iv;
     int niv;
-    any_nav_patch_t *patch;
+    fab_nav_patch_t *patch;
     int npatch;
-} any_nav_map;
+} fab_nav_map;
 
-#define ANY_NAV_MAX 16
-static any_nav_map *any_navs[ANY_NAV_MAX + 1];
+#define FAB_NAV_MAX 16
+static fab_nav_map *fab_navs[FAB_NAV_MAX + 1];
 
-static void any_nav_free_map(any_nav_map *m)
+static void fab_nav_free_map(fab_nav_map *m)
 {
     if(!m)
     {
@@ -60,7 +60,7 @@ static void any_nav_free_map(any_nav_map *m)
 }
 
 /* Reads a whole pak file into memory (NUL terminated). */
-static char *any_read_file(const char *path, size_t *len)
+static char *fab_read_file(const char *path, size_t *len)
 {
     int h = openpackfile(path, packfile);
     int size;
@@ -93,17 +93,17 @@ static char *any_read_file(const char *path, size_t *len)
     return buf;
 }
 
-static any_nav_map *any_nav_parse(const char *path)
+static fab_nav_map *fab_nav_parse(const char *path)
 {
     size_t len;
-    char *buf = any_read_file(path, &len), *line, *next, *tok, *save;
-    any_nav_map *m;
+    char *buf = fab_read_file(path, &len), *line, *next, *tok, *save;
+    fab_nav_map *m;
     int pass, col, n, k, cap_iv = 0, cap_p = 0, last = -1;
     int *count = NULL;
 
     if(!buf)
     {
-        printf("any_nav_load: cannot open %s\n", path);
+        printf("fab_nav_load: cannot open %s\n", path);
         return NULL;
     }
     m = calloc(1, sizeof(*m));
@@ -158,7 +158,7 @@ static any_nav_map *any_nav_parse(const char *path)
                 }
                 for(k = 0; k < n; k++)
                 {
-                    any_nav_iv *v = &m->iv[m->first[col] + k];
+                    fab_nav_iv *v = &m->iv[m->first[col] + k];
 
                     v->z0 = atof(strtok_r(NULL, " \t", &save));
                     v->z1 = atof(strtok_r(NULL, " \t", &save));
@@ -174,7 +174,7 @@ static any_nav_map *any_nav_parse(const char *path)
                     continue;
                 }
                 {
-                    any_nav_patch_t *p = &m->patch[m->npatch++];
+                    fab_nav_patch_t *p = &m->patch[m->npatch++];
 
                     strncpy(p->name, strtok_r(NULL, " \t", &save), sizeof(p->name) - 1);
                     p->box = !strcmp(strtok_r(NULL, " \t", &save), "box");
@@ -202,8 +202,8 @@ static any_nav_map *any_nav_parse(const char *path)
             {
                 m->first[col + 1] = m->first[col] + count[col];
             }
-            m->iv = calloc(m->niv ? m->niv : 1, sizeof(any_nav_iv));
-            m->patch = calloc(m->npatch ? m->npatch : 1, sizeof(any_nav_patch_t));
+            m->iv = calloc(m->niv ? m->niv : 1, sizeof(fab_nav_iv));
+            m->patch = calloc(m->npatch ? m->npatch : 1, sizeof(fab_nav_patch_t));
         }
     }
     (void)cap_iv;
@@ -213,32 +213,32 @@ static any_nav_map *any_nav_parse(const char *path)
     free(buf);
     if(!m->first)
     {
-        any_nav_free_map(m);
-        printf("any_nav_load: no grid in %s\n", path);
+        fab_nav_free_map(m);
+        printf("fab_nav_load: no grid in %s\n", path);
         return NULL;
     }
-    printf("any_nav_load: %s: %d columns, %d intervals, %d patches\n", path, m->ncols, m->niv, m->npatch);
+    printf("fab_nav_load: %s: %d columns, %d intervals, %d patches\n", path, m->ncols, m->niv, m->npatch);
     return m;
 }
 
-static any_nav_map *any_nav_get(ScriptVariant **v, int n)
+static fab_nav_map *fab_nav_get(ScriptVariant **v, int n)
 {
     LONG h;
 
-    if(!any_arg_long(v, 0, n, &h) || h < 1 || h > ANY_NAV_MAX)
+    if(!fab_arg_long(v, 0, n, &h) || h < 1 || h > FAB_NAV_MAX)
     {
         return NULL;
     }
-    return any_navs[h];
+    return fab_navs[h];
 }
 
-static int any_nav_patched(const any_nav_map *m, float x, float y, float z)
+static int fab_nav_patched(const fab_nav_map *m, float x, float y, float z)
 {
     int i;
 
     for(i = 0; i < m->npatch; i++)
     {
-        const any_nav_patch_t *p = &m->patch[i];
+        const fab_nav_patch_t *p = &m->patch[i];
         float dx, dz;
 
         if(!p->on || y < p->ylo || y > p->yhi)
@@ -264,7 +264,7 @@ static int any_nav_patched(const any_nav_map *m, float x, float y, float z)
     return 0;
 }
 
-static float any_nav_iv_y(const any_nav_iv *v, float z)
+static float fab_nav_iv_y(const fab_nav_iv *v, float z)
 {
     if(v->z1 - v->z0 < 0.001f)
     {
@@ -281,7 +281,7 @@ static float any_nav_iv_y(const any_nav_iv *v, float z)
     return v->y0 + (v->y1 - v->y0) * (z - v->z0) / (v->z1 - v->z0);
 }
 
-static int any_nav_col(const any_nav_map *m, float x)
+static int fab_nav_col(const fab_nav_map *m, float x)
 {
     return (int)floorf((x - m->x0) / m->cell);
 }
@@ -291,7 +291,7 @@ static int any_nav_col(const any_nav_map *m, float x)
  * (a slope is followed in plan, another floor is far). Patched points are
  * skipped by stepping out of the patch along z.
  */
-static int any_nav_col_nearest(const any_nav_map *m, int c, float y, float z, float climb,
+static int fab_nav_col_nearest(const fab_nav_map *m, int c, float y, float z, float climb,
                                float *bd, float *bz, float *by)
 {
     int k, found = 0;
@@ -304,7 +304,7 @@ static int any_nav_col_nearest(const any_nav_map *m, int c, float y, float z, fl
     x = m->x0 + (c + 0.5f) * m->cell;
     for(k = m->first[c]; k < m->first[c + 1]; k++)
     {
-        const any_nav_iv *v = &m->iv[k];
+        const fab_nav_iv *v = &m->iv[k];
         float z0 = v->z0 - h, z1 = v->z1 + h, pz = z, py, e, d;
 
         if(pz < z0)
@@ -315,7 +315,7 @@ static int any_nav_col_nearest(const any_nav_map *m, int c, float y, float z, fl
         {
             pz = z1;
         }
-        if(m->npatch && any_nav_patched(m, x, any_nav_iv_y(v, pz), pz))
+        if(m->npatch && fab_nav_patched(m, x, fab_nav_iv_y(v, pz), pz))
         {
             float a = pz, b = pz;
             int ok = 0;
@@ -324,13 +324,13 @@ static int any_nav_col_nearest(const any_nav_map *m, int c, float y, float z, fl
             {
                 a -= m->cell;
                 b += m->cell;
-                if(a >= z0 && !any_nav_patched(m, x, any_nav_iv_y(v, a), a))
+                if(a >= z0 && !fab_nav_patched(m, x, fab_nav_iv_y(v, a), a))
                 {
                     pz = a;
                     ok = 1;
                     break;
                 }
-                if(b <= z1 && !any_nav_patched(m, x, any_nav_iv_y(v, b), b))
+                if(b <= z1 && !fab_nav_patched(m, x, fab_nav_iv_y(v, b), b))
                 {
                     pz = b;
                     ok = 1;
@@ -342,7 +342,7 @@ static int any_nav_col_nearest(const any_nav_map *m, int c, float y, float z, fl
                 continue;
             }
         }
-        py = any_nav_iv_y(v, pz);
+        py = fab_nav_iv_y(v, pz);
         e = fabsf(py - y) - climb;
         if(e < 0)
         {
@@ -360,10 +360,10 @@ static int any_nav_col_nearest(const any_nav_map *m, int c, float y, float z, fl
     return found;
 }
 
-static int any_nav_sample_pt(const any_nav_map *m, float x, float y, float z, float maxd, float climb,
+static int fab_nav_sample_pt(const fab_nav_map *m, float x, float y, float z, float maxd, float climb,
                              float *ox, float *oy, float *oz)
 {
-    int c = any_nav_col(m, x), k, side, kmax = (int)floorf(maxd / m->cell) + 1, found = 0;
+    int c = fab_nav_col(m, x), k, side, kmax = (int)floorf(maxd / m->cell) + 1, found = 0;
     float best = maxd * maxd, d, pz, py, cx, dx;
 
     for(k = 0; k <= kmax; k++)
@@ -379,7 +379,7 @@ static int any_nav_sample_pt(const any_nav_map *m, float x, float y, float z, fl
             {
                 continue;
             }
-            if(!any_nav_col_nearest(m, c + k * side, y, z, climb, &d, &pz, &py))
+            if(!fab_nav_col_nearest(m, c + k * side, y, z, climb, &d, &pz, &py))
             {
                 continue;
             }
@@ -398,9 +398,9 @@ static int any_nav_sample_pt(const any_nav_map *m, float x, float y, float z, fl
     return found;
 }
 
-static int any_nav_floor_at(const any_nav_map *m, float x, float y, float z, float *out)
+static int fab_nav_floor_at(const fab_nav_map *m, float x, float y, float z, float *out)
 {
-    int c = any_nav_col(m, x), k, found = 0;
+    int c = fab_nav_col(m, x), k, found = 0;
     float h = m->cell * 0.5f, best = -1e9f;
 
     if(c < 0 || c >= m->ncols)
@@ -409,14 +409,14 @@ static int any_nav_floor_at(const any_nav_map *m, float x, float y, float z, flo
     }
     for(k = m->first[c]; k < m->first[c + 1]; k++)
     {
-        const any_nav_iv *v = &m->iv[k];
+        const fab_nav_iv *v = &m->iv[k];
         float fy;
 
         if(z < v->z0 - h || z > v->z1 + h)
         {
             continue;
         }
-        fy = any_nav_iv_y(v, z);
+        fy = fab_nav_iv_y(v, z);
         if(fy <= y + 1.0f && fy > best)
         {
             best = fy;
@@ -430,9 +430,9 @@ static int any_nav_floor_at(const any_nav_map *m, float x, float y, float z, flo
     return found;
 }
 
-static int any_nav_on(const any_nav_map *m, float x, float y, float z)
+static int fab_nav_on(const fab_nav_map *m, float x, float y, float z)
 {
-    int c = any_nav_col(m, x), k;
+    int c = fab_nav_col(m, x), k;
     float h = m->cell * 0.5f;
 
     if(c < 0 || c >= m->ncols)
@@ -441,15 +441,15 @@ static int any_nav_on(const any_nav_map *m, float x, float y, float z)
     }
     for(k = m->first[c]; k < m->first[c + 1]; k++)
     {
-        const any_nav_iv *v = &m->iv[k];
+        const fab_nav_iv *v = &m->iv[k];
         float fy;
 
         if(z < v->z0 - h || z > v->z1 + h)
         {
             continue;
         }
-        fy = any_nav_iv_y(v, z);
-        if(fabsf(fy - y) <= 1.0f && !(m->npatch && any_nav_patched(m, x, fy, z)))
+        fy = fab_nav_iv_y(v, z);
+        if(fabsf(fy - y) <= 1.0f && !(m->npatch && fab_nav_patched(m, x, fy, z)))
         {
             return 1;
         }
@@ -457,27 +457,27 @@ static int any_nav_on(const any_nav_map *m, float x, float y, float z)
     return 0;
 }
 
-//any_nav_load(path)
-HRESULT any_nav_load(ScriptVariant **varlist, ScriptVariant **pretvar, int paramCount)
+//fab_nav_load(path)
+HRESULT fab_nav_load(ScriptVariant **varlist, ScriptVariant **pretvar, int paramCount)
 {
-    const char *path = any_arg_str(varlist, 0, paramCount);
+    const char *path = fab_arg_str(varlist, 0, paramCount);
     int i, slot = 0;
-    any_nav_map *m;
+    fab_nav_map *m;
 
     if(!path)
     {
-        printf("Function requires a path: any_nav_load(path)\n");
+        printf("Function requires a path: fab_nav_load(path)\n");
         *pretvar = NULL;
         return E_FAIL;
     }
-    for(i = 1; i <= ANY_NAV_MAX; i++)
+    for(i = 1; i <= FAB_NAV_MAX; i++)
     {
-        if(any_navs[i] && !strcmp(any_navs[i]->path, path))
+        if(fab_navs[i] && !strcmp(fab_navs[i]->path, path))
         {
-            any_ret_long(pretvar, i);
+            fab_ret_long(pretvar, i);
             return S_OK;
         }
-        if(!any_navs[i] && !slot)
+        if(!fab_navs[i] && !slot)
         {
             slot = i;
         }
@@ -486,90 +486,90 @@ HRESULT any_nav_load(ScriptVariant **varlist, ScriptVariant **pretvar, int param
     {
         /* reuse the oldest slot */
         slot = 1;
-        any_nav_free_map(any_navs[1]);
-        any_navs[1] = NULL;
+        fab_nav_free_map(fab_navs[1]);
+        fab_navs[1] = NULL;
     }
-    m = any_nav_parse(path);
-    any_navs[slot] = m;
-    any_ret_long(pretvar, m ? slot : 0);
+    m = fab_nav_parse(path);
+    fab_navs[slot] = m;
+    fab_ret_long(pretvar, m ? slot : 0);
     return S_OK;
 }
 
-//any_nav_free(h)
-HRESULT any_nav_free(ScriptVariant **varlist, ScriptVariant **pretvar, int paramCount)
+//fab_nav_unload(h)
+HRESULT fab_nav_unload(ScriptVariant **varlist, ScriptVariant **pretvar, int paramCount)
 {
     LONG h;
 
     *pretvar = NULL;
-    if(any_arg_long(varlist, 0, paramCount, &h) && h >= 1 && h <= ANY_NAV_MAX)
+    if(fab_arg_long(varlist, 0, paramCount, &h) && h >= 1 && h <= FAB_NAV_MAX)
     {
-        any_nav_free_map(any_navs[h]);
-        any_navs[h] = NULL;
+        fab_nav_free_map(fab_navs[h]);
+        fab_navs[h] = NULL;
     }
     return S_OK;
 }
 
-//any_nav_sample(h, x, y, z, maxd, climb, out)
-HRESULT any_nav_sample(ScriptVariant **varlist, ScriptVariant **pretvar, int paramCount)
+//fab_nav_nearest_point(h, x, y, z, maxd, climb, out)
+HRESULT fab_nav_nearest_point(ScriptVariant **varlist, ScriptVariant **pretvar, int paramCount)
 {
-    any_nav_map *m = any_nav_get(varlist, paramCount);
+    fab_nav_map *m = fab_nav_get(varlist, paramCount);
     DOUBLE x, y, z, d, climb;
-    Varlist *out = any_arg_array(varlist, 6, paramCount);
+    Varlist *out = fab_arg_array(varlist, 6, paramCount);
     float ox = 0, oy = 0, oz = 0;
 
-    if(!m || !out || !any_arg_double(varlist, 1, paramCount, &x) || !any_arg_double(varlist, 2, paramCount, &y)
-       || !any_arg_double(varlist, 3, paramCount, &z) || !any_arg_double(varlist, 4, paramCount, &d)
-       || !any_arg_double(varlist, 5, paramCount, &climb))
+    if(!m || !out || !fab_arg_double(varlist, 1, paramCount, &x) || !fab_arg_double(varlist, 2, paramCount, &y)
+       || !fab_arg_double(varlist, 3, paramCount, &z) || !fab_arg_double(varlist, 4, paramCount, &d)
+       || !fab_arg_double(varlist, 5, paramCount, &climb))
     {
-        printf("Function requires: any_nav_sample(handle, x, y, z, maxdist, climb, out_array)\n");
+        printf("Function requires: fab_nav_nearest_point(handle, x, y, z, maxdist, climb, out_array)\n");
         *pretvar = NULL;
         return E_FAIL;
     }
-    if(!any_nav_sample_pt(m, x, y, z, d, climb, &ox, &oy, &oz))
+    if(!fab_nav_sample_pt(m, x, y, z, d, climb, &ox, &oy, &oz))
     {
-        any_ret_long(pretvar, 0);
+        fab_ret_long(pretvar, 0);
         return S_OK;
     }
-    any_array_set_double(out, 0, ox);
-    any_array_set_double(out, 1, oy);
-    any_array_set_double(out, 2, oz);
-    any_ret_long(pretvar, 1);
+    fab_array_set_double(out, 0, ox);
+    fab_array_set_double(out, 1, oy);
+    fab_array_set_double(out, 2, oz);
+    fab_ret_long(pretvar, 1);
     return S_OK;
 }
 
-//any_nav_floor(h, x, y, z)
-HRESULT any_nav_floor(ScriptVariant **varlist, ScriptVariant **pretvar, int paramCount)
+//fab_nav_floor_height(h, x, y, z)
+HRESULT fab_nav_floor_height(ScriptVariant **varlist, ScriptVariant **pretvar, int paramCount)
 {
-    any_nav_map *m = any_nav_get(varlist, paramCount);
+    fab_nav_map *m = fab_nav_get(varlist, paramCount);
     DOUBLE x, y, z;
     float f;
 
-    if(!m || !any_arg_double(varlist, 1, paramCount, &x) || !any_arg_double(varlist, 2, paramCount, &y)
-       || !any_arg_double(varlist, 3, paramCount, &z))
+    if(!m || !fab_arg_double(varlist, 1, paramCount, &x) || !fab_arg_double(varlist, 2, paramCount, &y)
+       || !fab_arg_double(varlist, 3, paramCount, &z))
     {
-        printf("Function requires: any_nav_floor(handle, x, y, z)\n");
+        printf("Function requires: fab_nav_floor_height(handle, x, y, z)\n");
         *pretvar = NULL;
         return E_FAIL;
     }
-    any_ret_double(pretvar, any_nav_floor_at(m, x, y, z, &f) ? f : y);
+    fab_ret_double(pretvar, fab_nav_floor_at(m, x, y, z, &f) ? f : y);
     return S_OK;
 }
 
-//any_nav_raycast(h, ax, az, bx, bz, y, step, out)
-HRESULT any_nav_raycast(ScriptVariant **varlist, ScriptVariant **pretvar, int paramCount)
+//fab_nav_trace_line(h, ax, az, bx, bz, y, step, out)
+HRESULT fab_nav_trace_line(ScriptVariant **varlist, ScriptVariant **pretvar, int paramCount)
 {
-    any_nav_map *m = any_nav_get(varlist, paramCount);
+    fab_nav_map *m = fab_nav_get(varlist, paramCount);
     DOUBLE ax, az, bx, bz, y, step;
-    Varlist *out = any_arg_array(varlist, 7, paramCount);
+    Varlist *out = fab_arg_array(varlist, 7, paramCount);
     double len, t, x, z, lx, lz;
     float f;
     int i, n, blocked = 0;
 
-    if(!m || !out || !any_arg_double(varlist, 1, paramCount, &ax) || !any_arg_double(varlist, 2, paramCount, &az)
-       || !any_arg_double(varlist, 3, paramCount, &bx) || !any_arg_double(varlist, 4, paramCount, &bz)
-       || !any_arg_double(varlist, 5, paramCount, &y) || !any_arg_double(varlist, 6, paramCount, &step) || step <= 0)
+    if(!m || !out || !fab_arg_double(varlist, 1, paramCount, &ax) || !fab_arg_double(varlist, 2, paramCount, &az)
+       || !fab_arg_double(varlist, 3, paramCount, &bx) || !fab_arg_double(varlist, 4, paramCount, &bz)
+       || !fab_arg_double(varlist, 5, paramCount, &y) || !fab_arg_double(varlist, 6, paramCount, &step) || step <= 0)
     {
-        printf("Function requires: any_nav_raycast(handle, ax, az, bx, bz, y, step, out_array)\n");
+        printf("Function requires: fab_nav_trace_line(handle, ax, az, bx, bz, y, step, out_array)\n");
         *pretvar = NULL;
         return E_FAIL;
     }
@@ -586,11 +586,11 @@ HRESULT any_nav_raycast(ScriptVariant **varlist, ScriptVariant **pretvar, int pa
         }
         x = ax + (bx - ax) * t;
         z = az + (bz - az) * t;
-        if(!any_nav_floor_at(m, x, y, z, &f))
+        if(!fab_nav_floor_at(m, x, y, z, &f))
         {
             f = y;
         }
-        if(!any_nav_on(m, x, f, z))
+        if(!fab_nav_on(m, x, f, z))
         {
             blocked = 1;
             break;
@@ -599,25 +599,25 @@ HRESULT any_nav_raycast(ScriptVariant **varlist, ScriptVariant **pretvar, int pa
         lz = z;
         y = f;
     }
-    any_array_set_double(out, 0, blocked ? lx : bx);
-    any_array_set_double(out, 1, blocked ? lz : bz);
-    any_ret_long(pretvar, blocked);
+    fab_array_set_double(out, 0, blocked ? lx : bx);
+    fab_array_set_double(out, 1, blocked ? lz : bz);
+    fab_ret_long(pretvar, blocked);
     return S_OK;
 }
 
 
-/* the segment a -> b on the walk map at about height y (any_nav_raycast's test) */
-static int any_nav_clear_y(const any_nav_map *m, double ax, double az, double bx, double bz, float y, float *ey);
+/* the segment a -> b on the walk map at about height y (fab_nav_trace_line's test) */
+static int fab_nav_clear_y(const fab_nav_map *m, double ax, double az, double bx, double bz, float y, float *ey);
 
-static int any_nav_clear(const any_nav_map *m, double ax, double az, double bx, double bz, float y)
+static int fab_nav_clear(const fab_nav_map *m, double ax, double az, double bx, double bz, float y)
 {
     float ey;
 
-    return any_nav_clear_y(m, ax, az, bx, bz, y, &ey);
+    return fab_nav_clear_y(m, ax, az, bx, bz, y, &ey);
 }
 
 /* the same, with the floor height reached at b in *ey */
-static int any_nav_clear_y(const any_nav_map *m, double ax, double az, double bx, double bz, float y, float *ey)
+static int fab_nav_clear_y(const fab_nav_map *m, double ax, double az, double bx, double bz, float y, float *ey)
 {
     double len = sqrt((bx - ax) * (bx - ax) + (bz - az) * (bz - az)), step = m->cell * 0.5, t;
     int i, n = (int)floor(len / step) + 1;
@@ -636,11 +636,11 @@ static int any_nav_clear_y(const any_nav_map *m, double ax, double az, double bx
         }
         x = ax + (bx - ax) * t;
         z = az + (bz - az) * t;
-        if(!any_nav_floor_at(m, x, y, z, &f))
+        if(!fab_nav_floor_at(m, x, y, z, &f))
         {
             f = y;
         }
-        if(!any_nav_on(m, x, f, z))
+        if(!fab_nav_on(m, x, f, z))
         {
             return 0;
         }
@@ -650,64 +650,64 @@ static int any_nav_clear_y(const any_nav_map *m, double ax, double az, double bx
     return 1;
 }
 
-#define ANY_NP_MARGIN 20.0
+#define FAB_NP_MARGIN 20.0
 
-static int any_nav_path_search(const any_nav_map *m, double ax, double az, double bx, double bz, float y,
+static int fab_nav_path_search(const fab_nav_map *m, double ax, double az, double bx, double bz, float y,
                                int hasby, float by, float *ox, float *oz);
 
-//any_nav_path(h, ax, az, bx, bz, y, out): Utils.GetFirstPathNode - the first
+//fab_nav_find_path(h, ax, az, bx, bz, y, out): Utils.GetFirstPathNode - the first
 //corner of a shortest walkable path from a to b (A* on the map's cells, 8
-//neighbours, within ANY_NP_MARGIN units around both, then the farthest path
+//neighbours, within FAB_NP_MARGIN units around both, then the farthest path
 //cell seen straight from a; a point off the map first goes back to its
 //nearest point); out[0..1]; returns 1 when found (b itself when the way is
 //clear), 0 when no path (out = b). The answer is kept while a and b stay in
 //their cells.
-//any_nav_path(h, ax, az, bx, bz, y, out, by): b is on the floor at height by
+//fab_nav_find_path(h, ax, az, bx, bz, y, out, by): b is on the floor at height by
 //(a balcony over the floor a stands on, reached by its stairs). The search
 //then keeps two floors per cell (the ground under the stairs and the stairs)
 //and ends on b's floor (within 1.5 u of by).
-HRESULT any_nav_path(ScriptVariant **varlist, ScriptVariant **pretvar, int paramCount)
+HRESULT fab_nav_find_path(ScriptVariant **varlist, ScriptVariant **pretvar, int paramCount)
 {
-    any_nav_map *m = any_nav_get(varlist, paramCount);
+    fab_nav_map *m = fab_nav_get(varlist, paramCount);
     DOUBLE ax, az, bx, bz, y, by = 0;
-    Varlist *out = any_arg_array(varlist, 6, paramCount);
+    Varlist *out = fab_arg_array(varlist, 6, paramCount);
     float cell, ey;
-    int res, hasby = paramCount > 7 && any_arg_double(varlist, 7, paramCount, &by);
+    int res, hasby = paramCount > 7 && fab_arg_double(varlist, 7, paramCount, &by);
 
-    if(!m || !out || !any_arg_double(varlist, 1, paramCount, &ax) || !any_arg_double(varlist, 2, paramCount, &az)
-       || !any_arg_double(varlist, 3, paramCount, &bx) || !any_arg_double(varlist, 4, paramCount, &bz)
-       || !any_arg_double(varlist, 5, paramCount, &y))
+    if(!m || !out || !fab_arg_double(varlist, 1, paramCount, &ax) || !fab_arg_double(varlist, 2, paramCount, &az)
+       || !fab_arg_double(varlist, 3, paramCount, &bx) || !fab_arg_double(varlist, 4, paramCount, &bz)
+       || !fab_arg_double(varlist, 5, paramCount, &y))
     {
-        printf("Function requires: any_nav_path(handle, ax, az, bx, bz, y, out_array)\n");
+        printf("Function requires: fab_nav_find_path(handle, ax, az, bx, bz, y, out_array)\n");
         *pretvar = NULL;
         return E_FAIL;
     }
-    any_array_set_double(out, 0, bx);
-    any_array_set_double(out, 1, bz);
-    if(any_nav_clear_y(m, ax, az, bx, bz, (float)y, &ey) && (!hasby || fabsf(ey - (float)by) <= 1.5f))
+    fab_array_set_double(out, 0, bx);
+    fab_array_set_double(out, 1, bz);
+    if(fab_nav_clear_y(m, ax, az, bx, bz, (float)y, &ey) && (!hasby || fabsf(ey - (float)by) <= 1.5f))
     {
-        any_ret_long(pretvar, 1);
+        fab_ret_long(pretvar, 1);
         return S_OK;
     }
     {
         /* a off the map (pushed there): first back to its nearest point */
         float f, ox, oy, oz;
 
-        if(!any_nav_floor_at(m, (float)ax, (float)y, (float)az, &f))
+        if(!fab_nav_floor_at(m, (float)ax, (float)y, (float)az, &f))
         {
             f = (float)y;
         }
-        if(!any_nav_on(m, (float)ax, f, (float)az))
+        if(!fab_nav_on(m, (float)ax, f, (float)az))
         {
             /* (a point on the edge of two columns can be off the map here
                and on it for the sample, which then answers a itself: an
                actor sent to where it stands never moves; search from it) */
-            if(any_nav_sample_pt(m, (float)ax, (float)y, (float)az, 3.0f, 0.5f, &ox, &oy, &oz)
+            if(fab_nav_sample_pt(m, (float)ax, (float)y, (float)az, 3.0f, 0.5f, &ox, &oy, &oz)
                && (ox - (float)ax) * (ox - (float)ax) + (oz - (float)az) * (oz - (float)az) > 0.0004f)
             {
-                any_array_set_double(out, 0, ox);
-                any_array_set_double(out, 1, oz);
-                any_ret_long(pretvar, 1);
+                fab_array_set_double(out, 0, ox);
+                fab_array_set_double(out, 1, oz);
+                fab_ret_long(pretvar, 1);
                 return S_OK;
             }
         }
@@ -715,16 +715,16 @@ HRESULT any_nav_path(ScriptVariant **varlist, ScriptVariant **pretvar, int param
     cell = m->cell;
     {
         /* the last answer while a and b stay in their cells */
-        static const any_nav_map *lm = NULL;
+        static const fab_nav_map *lm = NULL;
         static int la = -1, lb = -1, lr = 0, lh = 0;
         static float lx = 0, lz = 0, lby = 0;
         int ca = (int)floor(ax / cell) * 65536 + (int)floor(az / cell), cb = (int)floor(bx / cell) * 65536 + (int)floor(bz / cell);
 
         if(lm == m && la == ca && lb == cb && lh == hasby && (!hasby || fabsf(lby - (float)by) < 0.5f))
         {
-            any_array_set_double(out, 0, lx);
-            any_array_set_double(out, 1, lz);
-            any_ret_long(pretvar, lr);
+            fab_array_set_double(out, 0, lx);
+            fab_array_set_double(out, 1, lz);
+            fab_ret_long(pretvar, lr);
             return S_OK;
         }
         lm = m;
@@ -732,17 +732,17 @@ HRESULT any_nav_path(ScriptVariant **varlist, ScriptVariant **pretvar, int param
         lb = cb;
         lh = hasby;
         lby = (float)by;
-        res = any_nav_path_search(m, ax, az, bx, bz, (float)y, hasby, (float)by, &lx, &lz);
+        res = fab_nav_path_search(m, ax, az, bx, bz, (float)y, hasby, (float)by, &lx, &lz);
         lr = res;
-        any_array_set_double(out, 0, lx);
-        any_array_set_double(out, 1, lz);
-        any_ret_long(pretvar, res);
+        fab_array_set_double(out, 0, lx);
+        fab_array_set_double(out, 1, lz);
+        fab_ret_long(pretvar, res);
         return S_OK;
     }
 }
 
-/* A* of any_nav_path: 1 and the first corner in (*ox, *oz), or 0 (b) */
-static int any_nav_path_search(const any_nav_map *m, double ax, double az, double bx, double bz, float y,
+/* A* of fab_nav_find_path: 1 and the first corner in (*ox, *oz), or 0 (b) */
+static int fab_nav_path_search(const fab_nav_map *m, double ax, double az, double bx, double bz, float y,
                                int hasby, float by, float *ox, float *oz)
 {
     /* states: cell * nl + layer; with a target floor two floors per cell */
@@ -753,10 +753,10 @@ static int any_nav_path_search(const any_nav_map *m, double ax, double az, doubl
 
     *ox = (float)bx;
     *oz = (float)bz;
-    x0 = (float)((ax < bx ? ax : bx) - ANY_NP_MARGIN);
-    z0 = (float)((az < bz ? az : bz) - ANY_NP_MARGIN);
-    nx = (int)(((ax > bx ? ax : bx) + ANY_NP_MARGIN - x0) / cell) + 1;
-    nz = (int)(((az > bz ? az : bz) + ANY_NP_MARGIN - z0) / cell) + 1;
+    x0 = (float)((ax < bx ? ax : bx) - FAB_NP_MARGIN);
+    z0 = (float)((az < bz ? az : bz) - FAB_NP_MARGIN);
+    nx = (int)(((ax > bx ? ax : bx) + FAB_NP_MARGIN - x0) / cell) + 1;
+    nz = (int)(((az > bz ? az : bz) + FAB_NP_MARGIN - z0) / cell) + 1;
     if(nx < 2 || nz < 2 || (long)nx * nz > 2000000)
     {
         return 0;
@@ -773,16 +773,16 @@ static int any_nav_path_search(const any_nav_map *m, double ax, double az, doubl
     {
         goto done;
     }
-#define ANY_NP_X(k) (x0 + (((k) / nl) % nx + 0.5f) * cell)
-#define ANY_NP_Z(k) (z0 + (((k) / nl) / nx + 0.5f) * cell)
-#define ANY_NP_H(k) (sqrtf((ANY_NP_X(k) - (float)bx) * (ANY_NP_X(k) - (float)bx) + (ANY_NP_Z(k) - (float)bz) * (ANY_NP_Z(k) - (float)bz)))
+#define FAB_NP_X(k) (x0 + (((k) / nl) % nx + 0.5f) * cell)
+#define FAB_NP_Z(k) (z0 + (((k) / nl) / nx + 0.5f) * cell)
+#define FAB_NP_H(k) (sqrtf((FAB_NP_X(k) - (float)bx) * (FAB_NP_X(k) - (float)bx) + (FAB_NP_Z(k) - (float)bz) * (FAB_NP_Z(k) - (float)bz)))
     sa = ((int)((az - z0) / cell) * nx + (int)((ax - x0) / cell)) * nl;
     sb = (int)((bz - z0) / cell) * nx + (int)((bx - x0) / cell);
     g[sa] = 0;
     fl[sa] = y;
     par[sa] = -1;
     st[sa] = 1;
-    hf[sa] = ANY_NP_H(sa);
+    hf[sa] = FAB_NP_H(sa);
     heap[hn++] = sa;
     while(hn > 0)
     {
@@ -841,9 +841,9 @@ static int any_nav_path_search(const any_nav_map *m, double ax, double az, doubl
                 {
                     continue;
                 }
-                px = ANY_NP_X(nbc * nl);
-                pz = ANY_NP_Z(nbc * nl);
-                if(!any_nav_floor_at(m, px, fl[cur], pz, &f))
+                px = FAB_NP_X(nbc * nl);
+                pz = FAB_NP_Z(nbc * nl);
+                if(!fab_nav_floor_at(m, px, fl[cur], pz, &f))
                 {
                     f = fl[cur];
                 }
@@ -852,7 +852,7 @@ static int any_nav_path_search(const any_nav_map *m, double ax, double az, doubl
                     /* b stands just off its floor's edge: its cell from that floor */
                     f = fl[cur];
                 }
-                if(!(nbc == sb && (!hasby || fabsf(f - by) <= 1.5f)) && !any_nav_on(m, px, f, pz))
+                if(!(nbc == sb && (!hasby || fabsf(f - by) <= 1.5f)) && !fab_nav_on(m, px, f, pz))
                 {
                     if(nl == 1)
                     {
@@ -887,7 +887,7 @@ static int any_nav_path_search(const any_nav_map *m, double ax, double az, doubl
                 fl[nb] = f;
                 par[nb] = cur;
                 st[nb] = 1;
-                hf[nb] = ng + ANY_NP_H(nb);
+                hf[nb] = ng + FAB_NP_H(nb);
                 if(hn < hcap)
                 {
                     /* push (a cell may be in the heap twice: the old entry is
@@ -921,7 +921,7 @@ static int any_nav_path_search(const any_nav_map *m, double ax, double az, doubl
         best = fs;
         while(k >= 0 && k != sa)
         {
-            if(any_nav_clear_y(m, ax, az, ANY_NP_X(k), ANY_NP_Z(k), y, &ey) && (!hasby || fabsf(ey - fl[k]) <= 1.0f))
+            if(fab_nav_clear_y(m, ax, az, FAB_NP_X(k), FAB_NP_Z(k), y, &ey) && (!hasby || fabsf(ey - fl[k]) <= 1.0f))
             {
                 best = k;
                 break;
@@ -930,8 +930,8 @@ static int any_nav_path_search(const any_nav_map *m, double ax, double az, doubl
         }
         if(best != fs)
         {
-            *ox = ANY_NP_X(best);
-            *oz = ANY_NP_Z(best);
+            *ox = FAB_NP_X(best);
+            *oz = FAB_NP_Z(best);
         }
         else if(k != fs)
         {
@@ -942,14 +942,14 @@ static int any_nav_path_search(const any_nav_map *m, double ax, double az, doubl
             {
                 f1 = par[k];
             }
-            *ox = ANY_NP_X(f1);
-            *oz = ANY_NP_Z(f1);
+            *ox = FAB_NP_X(f1);
+            *oz = FAB_NP_Z(f1);
         }
         res = 1;
     }
-#undef ANY_NP_X
-#undef ANY_NP_Z
-#undef ANY_NP_H
+#undef FAB_NP_X
+#undef FAB_NP_Z
+#undef FAB_NP_H
 done:
     free(g);
     free(fl);
@@ -960,17 +960,17 @@ done:
     return res;
 }
 
-//any_nav_patch(h, name, on)
-HRESULT any_nav_patch(ScriptVariant **varlist, ScriptVariant **pretvar, int paramCount)
+//fab_nav_set_patch(h, name, on)
+HRESULT fab_nav_set_patch(ScriptVariant **varlist, ScriptVariant **pretvar, int paramCount)
 {
-    any_nav_map *m = any_nav_get(varlist, paramCount);
-    const char *name = any_arg_str(varlist, 1, paramCount);
+    fab_nav_map *m = fab_nav_get(varlist, paramCount);
+    const char *name = fab_arg_str(varlist, 1, paramCount);
     LONG on;
     int i, found = 0;
 
-    if(!m || !name || !any_arg_long(varlist, 2, paramCount, &on))
+    if(!m || !name || !fab_arg_long(varlist, 2, paramCount, &on))
     {
-        printf("Function requires: any_nav_patch(handle, name, on)\n");
+        printf("Function requires: fab_nav_set_patch(handle, name, on)\n");
         *pretvar = NULL;
         return E_FAIL;
     }
@@ -985,6 +985,6 @@ HRESULT any_nav_patch(ScriptVariant **varlist, ScriptVariant **pretvar, int para
             found = 1;
         }
     }
-    any_ret_long(pretvar, found);
+    fab_ret_long(pretvar, found);
     return S_OK;
 }

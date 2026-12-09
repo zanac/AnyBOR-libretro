@@ -17734,7 +17734,7 @@ gsi_error:
     return E_FAIL;
 }
 
-#ifdef ANY_EXT
-/* ANY_EXT: native script extensions (any/README.md) */
-#include "any/any.c"
+#ifdef FAB_EXT
+/* FAB_EXT: native script extensions (fab/README.md) */
+#include "fab/fab.c"
 #endif
