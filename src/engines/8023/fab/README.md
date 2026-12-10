@@ -1,6 +1,6 @@
-# FAB_EXT: native script extensions for the 8023 engine
+# FAB: native script extensions for the OpenBOR engine
 
-FAB_EXT is a set of C functions that OpenBOR scripts can call. They exist for
+FAB is a set of C functions that OpenBOR scripts can call. They exist for
 script-driven mods: mods whose logic (AI, physics, camera, effects) runs in
 OpenBOR script every frame, where the interpreter is too slow for work such
 as path finding or per-pixel effects. Every function is generic: nothing in
@@ -27,8 +27,12 @@ it the engine is the stock one.
 
 ## Files and hooks
 
-* `any.c`: the functions; `#include`d at the end of `openborscript.c` (it
-  uses the script variant and array internals).
+* `fab.c`: the module's entry point; `#include`d at the end of `openborscript.c` (it
+  uses the script variant and array internals) and in turn includes the parts:
+  `fab_helpers.c` (argument and return helpers), `fab_profiler.c`, `fab_nav.c`
+  (navigation map), `fab_camera.c`, `fab_postfx.c` (screen effects),
+  `fab_fx.c` (procedural pixel effects of scroll pieces), `fab_scroll.c`
+  (scrolling backgrounds) and `fab_register.c` (the builtin list).
 * `fab_prof.h`: the profiler's hooks for the interpreter.
 * Hooks in stock files, all inside `#ifdef FAB_EXT`:
   * `source/openborscript/index.c`: `fab_register_functions()` adds the
@@ -45,8 +49,8 @@ it the engine is the stock one.
 
 ## Choosing this engine
 
-A pak that calls `any_*` functions needs the 8023 profile (e.g. the core
-option `anybor_engine_5000_plus` set to "v4.0 8023-dev").
+A pak that calls `fab_*` functions needs the engine that contains this module
+(in AnyBOR, the `8025-fab` profile).
 
 ## Engine change: no platform scans without platforms
 
@@ -161,7 +165,7 @@ other mods are not affected.
 | `fab_grade_set_split_z(z)` | sprite-queue z where the grading stops (default `HUD_Z`) |
 | `fab_cinematic_set(vig, darkness, sharpness, contrast, red, density, box, aspect)` | a "bullet time" look after the bloom: a contrast vignette centred at (0.71, 0.5) (`vig` 1; `darkness`, `sharpness`, `contrast`, `red` its red coefficient), black letterbox bars to `aspect` (`box` 1), an orange photo filter (1, 0.5, 0.2) at `density` (above 0.01) and the `fab_cinematic_load_palette` palette with it. All 0 turns it off |
 | `fab_cinematic_load_palette(lut [, amount])` | the palette used by `fab_cinematic_set`: a 16³ RGB file (same node order as `fab_grade_load`), point sampled, mixed in by `amount` (default 0.17) |
-| `fab_dissolve_set(fade, time [, noise])` | a dissolving fade-out over the graded frame: per pixel, the screen's u coordinate is pushed right by `3 · fade · (n + 0.2)`, where n is a noise texture (`noise`: 512 × 512 bytes, top row first, loaded once) sampled at a position that waves with `time`; what goes past the right edge is black. `fade` 0 turns it off |
+| `fab_dissolve_set(fade, time [, noise])` | a dissolve to black over the graded frame: a jagged edge sweeps from the left to the right as `fade` (0..1) grows; left of the edge the frame is black, just right of it the picture is smeared sideways, then it is normal. The edge is bent by a noise table (`noise`: 512 × 512 bytes, top row first, loaded once) that drifts with `time` (seconds). `fade` 1 is all black, 0 turns it off; returns 1 when the noise table is loaded |
 | `fab_grayscale_set(amount)` | Colorful `Grayscale` after the grading and the bloom: `rgb = lerp(rgb, 0.299 r + 0.587 g + 0.114 b, amount)`, below the z split; works with the grading off (the frame is then only greyed); 0 = off |
 
 Cost: about 3.5 ms per 640×360 frame on the build machine (one thread).
@@ -170,7 +174,7 @@ output differs by 0.5 levels on average (max 6).
 
 ### Scrolling backgrounds
 
-Unity's `ScrollRecycler` (an endless background: layers of sprites moving
+a ScrollRecycler-style (an endless background: layers of sprites moving
 left at their own speed, each sprite moved to the right again when it leaves
 the camera on the left), drawn by the core: the images are RGBA PNGs blitted
 with per-pixel alpha on the 32-bit screen (the engine's own sprites are
@@ -184,7 +188,7 @@ layer <index> <owner> <pad> "<path>"    owner: the recycler shown with it (-1: a
 recycler <index> <active> <margin> <n> <layer> <v> ... "<path>"
 piece <layer> <image> <col> <row> <depth> <blend> <order> <group> <x> <half width> <on> [<alpha>] "<path>"
 uv <px per second> "<path>"
-fx <kind> <image> <p0> ...                the previous piece drawn by a native shader
+fx <kind> <image> <p0> ...                the previous piece drawn by a procedural effect
 anim <index> <layer> <frames> <fps> "<root>"
 apiece <anim> <depth> <blend> <order> <group> <on> <image:col:row | -> ... "<path>"
 emitter <owner> <x> <y> <z> <depth> <dx> <dy> <dz> <ux> <uy> <uz> <vx> <vy> <vz> <radius> <rate>
@@ -214,30 +218,22 @@ makes the pieces at or below the path scroll their image left at that
 speed, wrapping: a material whose texture offset moves with time (Unity
 `_Time`, the game seconds of `fab_scroll_update`).
 
-An `fx` line (after a piece) draws that piece with a native port of a
-pixel shader, per pixel on the 32-bit screen (point sampling,
-Unity uv with v up, `_Time.y` = the seconds since the file was loaded,
-trigonometry from a table):
+An `fx` line (after a piece) draws that piece with a procedural effect,
+per pixel on the 32-bit screen (point sampling, time = the seconds since the
+file was loaded). The effects are original implementations written from a
+description of how each looks and from the data their textures carry:
 
-| kind | shader | the piece's image | `<image>` | parameters |
+| kind | effect | the piece's image | `<image>` (flow texture) | parameters |
 | --- | --- | --- | --- | --- |
-| 1 | animated sea (a tile scrolled and wobbled by a texture) | the tile (repeat) | its `_AnimTex` (repeat, same size) | p0 `_Scroll` (set by `fab_scroll_set_effect_param`) |
-| 2 | floating debris (a sprite bobbing on the waterline) | the sprite, unprojected | its `_AnimTex` region (same size, clamped) | p0 `_waveAmp`, p1 `_waveFreq`, p2-3 the drawn rectangle (w, h), p4-9 its pixel centre → image px (affine), p10-15 image px → uv (affine) |
-| 3 | sky with dawn (a night sky, a moon, a day image and a sun blended by `_Dawn`) | `_MainTex` (point, repeat) | `_Moon` (point, clamp) | p0 `_Dawn` (set by `fab_scroll_set_effect_param`), p1 the image of `_Day` (bilinear, repeat), p2 of `_Sun` (bilinear, clamp) |
+| 1 | sea: a tile that slides sideways and is bent by a flow texture | the tile (repeat) | the flow texture (repeat, same size) | p0 slide offset (set by `fab_scroll_set_effect_param`) |
+| 2 | floating debris: a sprite that sways with the waves | the sprite | the flow texture region (same size, clamped): blue = sway strength, red 1 and green 0 = under the water, not drawn | p0 sway amplitude, p1 sway frequency, p2-3 the drawn rectangle (w, h), p4-9 its pixel centre → image pixel (affine), p10-15 image pixel → uv (affine) |
+| 3 | sky with dawn: a night sky with a moon, a day sky and a sun cross-faded | the night sky (point, repeat) | the moon (point, clamp) | p0 dawn 0..1 (set by `fab_scroll_set_effect_param`), p1 image of the day sky (bilinear, repeat), p2 of the sun (bilinear, clamp) |
 
-The sea's static per-texel terms are computed once (a table of 16 floats a
-texel); its output is opaque, the debris' premultiplied (`Blend One
-OneMinusSrcAlpha`). A debris pixel whose `_AnimTex` neighbourhood (the
-wobble's reach) is all 0 is the sprite's texel, one that is all under the
-water (red 1, green 0) draws nothing: only the waterline runs the shader.
-When the sea takes over 5 ms a frame (averaged), every fx piece is drawn
-every other frame from a cache of its pixels (piece-local, so the debris
-keep moving): a slow device. The sky (opaque, the piece's alpha blends it)
-is rendered into a cache when `_Dawn` changes.
-
-Origin: the three `fx` kinds and the `fab_dissolve_set` fade
-reimplement pixel shaders of a third-party game, written from their compiled
-code; their uniform names (`_AnimTex`, `_Scroll`, `_Dawn`, ...) are kept.
+The sea's static per-texel terms are computed once; its output is opaque,
+the debris' premultiplied. Only the debris' waterline texels run the effect:
+those far from any flow data are copied, those under the water are skipped.
+The sky (opaque, the piece's alpha blends it) is rendered into a cache when
+the dawn value changes.
 
 | Function | Description |
 | --- | --- |
@@ -248,5 +244,5 @@ code; their uniform names (`_AnimTex`, `_Scroll`, `_Dawn`, ...) are kept.
 | `fab_scroll_set_clip_time(root, t)` | the clip of an animated root at t seconds (frame 1 + t · fps, the last one held); t < 0: the rest pose (frame 0); 1 if found |
 | `fab_scroll_set_alpha(path, a)` | the opacity (0…1) of every piece at or below that object path (the image's alpha × a); returns the count |
 | `fab_scroll_set_texture_shift(path, px)` | the image of every piece at or below that path drawn shifted left by px, wrapping (set by hand; a `uv` line moves it by itself); returns the count |
-| `fab_scroll_set_effect_param(path, k, value)` | parameter k of the native shader of every fx piece at or below that path (the sea's `_Scroll`: k 0); returns the count |
+| `fab_scroll_set_effect_param(path, k, value)` | parameter k of the effect of every fx piece at or below that path (the sea slide offset or the sky dawn: k 0); returns the count |
 | `fab_scroll_update(dt, camleft)` | once per frame: move and recycle (camleft: world x of the screen's left edge), then queue the shown pieces |
