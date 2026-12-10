@@ -1,6 +1,6 @@
 /*
  * fab/fab_camera.c - Camera override.
- * Part of any.c: #included by it, not compiled on its own.
+ * Part of fab.c: #included by it, not compiled on its own.
  */
 
 /* ================================================================= camera */

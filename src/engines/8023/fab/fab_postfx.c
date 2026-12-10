@@ -1,6 +1,6 @@
 /*
  * fab/fab_postfx.c - Post effects: colour grading, bloom, flare, vignette, grayscale, lo-fi palette.
- * Part of any.c: #included by it, not compiled on its own.
+ * Part of fab.c: #included by it, not compiled on its own.
  */
 
 /* ============================================================ post effects */
@@ -20,8 +20,8 @@ static double fab_bt_dark = 0, fab_bt_sharp = 0, fab_bt_contrast = 0, fab_bt_red
               fab_bt_aspect = 16.0 / 9.0, fab_bt_lofi_amount = 0.17;
 static unsigned char *fab_bt_lofi = NULL;      /* 16^3 RGB */
 /* screen-quad fade (a level-complete wipe): F, shader time, noise 512^2 */
-static double fab_sq_fade = 0, fab_sq_time = 0;
-static unsigned char *fab_sq_noise = NULL;
+static double fab_dissolve_fade = 0, fab_dissolve_time = 0;
+static unsigned char *fab_dissolve_noise = NULL;
 /* Colorful Grayscale: blend amount, 0 off */
 static double fab_gs_amount = 0;
 
@@ -39,7 +39,7 @@ int fab_postfx_active(void)
 {
     /* the screen quad's fade too: the level complete wipe of a level
        without grading) */
-    return fab_postfx_grading() || fab_gs_amount > 0 || (fab_sq_fade > 0 && fab_sq_noise);
+    return fab_postfx_grading() || fab_gs_amount > 0 || (fab_dissolve_fade > 0 && fab_dissolve_noise);
 }
 
 int fab_postfx_split(void)
@@ -482,11 +482,10 @@ HRESULT fab_cinematic_load_palette(ScriptVariant **varlist, ScriptVariant **pret
 }
 
 /*
- * fab_dissolve_set(fade, time [, noise_path]): a screen-quad _FadeOut
- * on the graded frame (docs/level-complete.md 3): per pixel, uv snapped to the
- * frame grid, n = noise(0.3 v, 0.8 v + 0.05 cos(10 u + 4 t)) (red channel,
- * bilinear, repeat), u += 3 F (n + 0.2), u > 1 -> black. fade 0 = off.
- * noise_path: 512 x 512 bytes, top row first (loaded once).
+ * fab_dissolve_set(fade, time [, noise_path]): the dissolve to black (see
+ * fab_dissolve_apply). fade 0..1, 0 = off; time in seconds drives the noise's
+ * drift. noise_path: 512 x 512 bytes, top row first (loaded once, the first
+ * call that gives it). Returns 1 when the noise table is loaded.
  */
 HRESULT fab_dissolve_set(ScriptVariant **varlist, ScriptVariant **pretvar, int paramCount)
 {
@@ -495,15 +494,15 @@ HRESULT fab_dissolve_set(ScriptVariant **varlist, ScriptVariant **pretvar, int p
 
     fab_arg_double(varlist, 0, paramCount, &f);
     fab_arg_double(varlist, 1, paramCount, &t);
-    fab_sq_fade = f;
-    fab_sq_time = t;
-    if(np && !fab_sq_noise)
+    fab_dissolve_fade = f;
+    fab_dissolve_time = t;
+    if(np && !fab_dissolve_noise)
     {
         size_t len = 0;
         char *buf = fab_read_file(np, &len);
         if(buf && len == 512 * 512)
         {
-            fab_sq_noise = (unsigned char *)buf;
+            fab_dissolve_noise = (unsigned char *)buf;
         }
         else
         {
@@ -511,11 +510,11 @@ HRESULT fab_dissolve_set(ScriptVariant **varlist, ScriptVariant **pretvar, int p
             free(buf);
         }
     }
-    fab_ret_long(pretvar, fab_sq_noise != NULL);
+    fab_ret_long(pretvar, fab_dissolve_noise != NULL);
     return S_OK;
 }
 
-static double fab_sq_sample(double s, double t)
+static double fab_dissolve_sample(double s, double t)
 {
     /* Unity uv (v up) on the top-row-first table, bilinear, repeat */
     double x = s * 512 - 0.5, y = (1 - t) * 512 - 0.5, fx, fy;
@@ -529,44 +528,62 @@ static double fab_sq_sample(double s, double t)
     y1 = ((y0 + 1) % 512 + 512) % 512;
     x0 = (x0 % 512 + 512) % 512;
     y0 = (y0 % 512 + 512) % 512;
-    return ((fab_sq_noise[y0 * 512 + x0] * (1 - fx) + fab_sq_noise[y0 * 512 + x1] * fx) * (1 - fy)
-            + (fab_sq_noise[y1 * 512 + x0] * (1 - fx) + fab_sq_noise[y1 * 512 + x1] * fx) * fy) / 255.0;
+    return ((fab_dissolve_noise[y0 * 512 + x0] * (1 - fx) + fab_dissolve_noise[y0 * 512 + x1] * fx) * (1 - fy)
+            + (fab_dissolve_noise[y1 * 512 + x0] * (1 - fx) + fab_dissolve_noise[y1 * 512 + x1] * fx) * fy) / 255.0;
 }
 
-/* on the 32-bit screen (4 bytes per pixel), after the curves: the quad shows the camera's render texture */
-static void fab_sq_apply(unsigned char *a, int W, int H)
+/*
+ * The dissolve, on the 32-bit screen after the grading: a jagged edge sweeps
+ * from the left to the right as the fade grows. Left of the edge the frame is
+ * black; just right of it the picture is smeared sideways from the edge, then
+ * it returns to normal. The edge is bent by the noise table, which drifts with
+ * time, so the sweep looks torn rather than straight. Fade 1 is all black.
+ */
+static void fab_dissolve_apply(unsigned char *frame, int width, int height)
 {
-    int x, y, sx;
-    unsigned char *row;
+    const double edge_base = fab_dissolve_fade * 1.5 - 0.25;
+    const double jaggedness = 0.4, smear_width = 0.08;
+    unsigned char *original_row;
+    int x, y;
 
-    if(fab_sq_fade <= 0 || !fab_sq_noise)
+    if(fab_dissolve_fade <= 0 || !fab_dissolve_noise)
     {
         return;
     }
-    row = malloc((size_t)W * 4);
-    for(y = 0; y < H; y++)
+    original_row = malloc((size_t)width * 4);
+    if(!original_row)
     {
-        double v = (H - 1 - y + 0.5) / H;
-        memcpy(row, a + (size_t)y * W * 4, (size_t)W * 4);
-        for(x = 0; x < W; x++)
+        return;
+    }
+    for(y = 0; y < height; y++)
+    {
+        const double v = (y + 0.5) / height;
+        unsigned char *row = frame + (size_t)y * width * 4;
+
+        memcpy(original_row, row, (size_t)width * 4);
+        for(x = 0; x < width; x++)
         {
-            double u = (x + 0.5) / W, n;
-            unsigned char *d = a + ((size_t)y * W + x) * 4;
-            n = fab_sq_sample(0.3 * v, 0.8 * v + 0.05 * cos(10 * u + 4 * fab_sq_time));
-            u += 3 * fab_sq_fade * (n + 0.2);
-            if(u > 1)
+            const double u = (x + 0.5) / width;
+            const double noise = fab_dissolve_sample(v * 0.7 + 0.1 * sin(3.0 * fab_dissolve_time + 5.0 * u), u * 0.3 + 0.2 * fab_dissolve_time);
+            const double edge = edge_base + (noise - 0.5) * jaggedness;
+            unsigned char *pixel = row + (size_t)x * 4;
+
+            if(u < edge)
             {
-                d[0] = d[1] = d[2] = 0;
-                continue;
+                pixel[0] = pixel[1] = pixel[2] = 0;
             }
-            sx = (int)(u * W);
-            sx = sx < 0 ? 0 : (sx >= W ? W - 1 : sx);
-            d[0] = row[sx * 4];
-            d[1] = row[sx * 4 + 1];
-            d[2] = row[sx * 4 + 2];
+            else if(u < edge + smear_width)
+            {
+                int source = (int)(edge * width + 0.5) + (int)((u - edge) * width * 0.15);
+
+                source = source < 0 ? 0 : (source >= width ? width - 1 : source);
+                pixel[0] = original_row[source * 4];
+                pixel[1] = original_row[source * 4 + 1];
+                pixel[2] = original_row[source * 4 + 2];
+            }
         }
     }
-    free(row);
+    free(original_row);
 }
 
 static double fab_bt_sat(double v)
@@ -1000,5 +1017,5 @@ void fab_postfx_apply(s_screen *scr)
             }
         }
     }
-    fab_sq_apply(px, W, H);
+    fab_dissolve_apply(px, W, H);
 }

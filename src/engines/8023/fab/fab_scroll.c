@@ -1,6 +1,6 @@
 /*
  * fab/fab_scroll.c - Scrolling background layers and emitters.
- * Part of any.c: #included by it, not compiled on its own.
+ * Part of fab.c: #included by it, not compiled on its own.
  */
 
 /* ===================================================== scrolling background */
@@ -67,6 +67,7 @@ typedef struct
 } fab_sc_piece;
 
 static void fab_fx_dry(fab_sc_piece *q);
+static void fab_sc_fx(s_screen *scr, int x, int y, void *arg);
 
 typedef struct
 {
@@ -639,4 +640,506 @@ static void fab_sc_blit(s_screen *scr, int x, int y, void *arg)
             }
         }
     }
+}
+
+/* sprite queue callback: the streaks of an emitter (stretched billboards
+   along -x or +x: horizontal, length and width in world units). The
+   material is Unity's Default-Particle, a round soft blob: stretched, it
+   fades to nothing at the ends and at the edges. Its coverage is
+   approximated by (1 - r)^2 of the distance r from the centre (1 at the
+   rim): a Gaussian-like blob, a quarter of its peak half way out; a flat
+   rectangle made the streaks hard lines that flashed by. */
+static void fab_sc_streaks(s_screen *scr, int x, int y, void *arg)
+{
+    fab_sc_emitter *e = (fab_sc_emitter *)arg;
+    int k, i, j, w;
+
+    if(!scr || scr->pixelformat != PIXEL_32)
+    {
+        return;
+    }
+    w = (int)(e->width * FAB_SC_PPU + 0.5f);
+    if(w < 1)
+    {
+        w = 1;
+    }
+    for(k = 0; k < e->n; k++)
+    {
+        const fab_sc_particle *p = &e->p[k];
+        /* the billboard reaches back from the particle, against its motion */
+        float xa = p->x, xb = p->x - e->d[0] * e->length;
+        int c0 = x + (int)floorf(((xa < xb ? xa : xb) - fab_sc.x0) * FAB_SC_PPU);
+        int c1 = x + (int)floorf(((xa < xb ? xb : xa) - fab_sc.x0) * FAB_SC_PPU);
+        int r0 = y + (int)floorf((fab_sc.top - (p->y + p->z)) * FAB_SC_PPU - w * 0.5f + 0.5f);
+        float pa = p->a, cx = (c0 + c1) * 0.5f, hl = (c1 - c0) * 0.5f, cy = r0 + w * 0.5f, hw = w * 0.5f;
+
+        if(pa <= 0.0f || hl <= 0.0f)
+        {
+            continue;
+        }
+        if(c0 < 0)
+        {
+            c0 = 0;
+        }
+        if(c1 > scr->width)
+        {
+            c1 = scr->width;
+        }
+        for(j = r0; j < r0 + w; j++)
+        {
+            unsigned char *d;
+            float v = (j + 0.5f - cy) / hw;
+
+            if(j < 0 || j >= scr->height)
+            {
+                continue;
+            }
+            d = (unsigned char *)scr->data + ((size_t)j * scr->width + c0) * 4;
+            for(i = c0; i < c1; i++, d += 4)
+            {
+                float u = (i + 0.5f - cx) / hl, r2 = u * u + v * v, f;
+                unsigned a;
+
+                if(r2 >= 1.0f)
+                {
+                    continue;
+                }
+                f = 1.0f - sqrtf(r2);
+                f *= f;
+                a = (unsigned)(pa * f * 255.0f + 0.5f);
+                if(!a)
+                {
+                    continue;
+                }
+                d[0] = (unsigned char)((255 * a + d[0] * (255 - a) + 127) / 255);
+                d[1] = (unsigned char)((255 * a + d[1] * (255 - a) + 127) / 255);
+                d[2] = (unsigned char)((255 * a + d[2] * (255 - a) + 127) / 255);
+            }
+        }
+    }
+}
+
+/* own generator: the engine's random sequence is left alone */
+static unsigned fab_sc_seed = 12345u;
+
+static float fab_sc_rand01(void)
+{
+    fab_sc_seed = fab_sc_seed * 1664525u + 1013904223u;
+    return (float)(fab_sc_seed >> 8) / 16777216.0f;
+}
+
+//fab_scroll_load(path): "" unloads
+HRESULT fab_scroll_load(ScriptVariant **varlist, ScriptVariant **pretvar, int paramCount)
+{
+    const char *path = fab_arg_str(varlist, 0, paramCount);
+    int i;
+
+    if(!path)
+    {
+        printf("Function requires a path: fab_scroll_load(path)\n");
+        *pretvar = NULL;
+        return E_FAIL;
+    }
+    if(fab_sc.ok && !strcmp(fab_sc.path, path))
+    {
+        /* same file: back to the rest state */
+        fab_sc_reset();
+        for(i = 0; i < fab_sc.npiece; i++)
+        {
+            fab_sc.piece[i].dx = 0;
+            fab_sc.piece[i].alpha = fab_sc.piece[i].alpha0;
+        }
+        fab_ret_long(pretvar, 1);
+        return S_OK;
+    }
+    fab_sc_free();
+    if(!path[0])
+    {
+        fab_ret_long(pretvar, 1);
+        return S_OK;
+    }
+    fab_ret_long(pretvar, fab_sc_parse(path));
+    fab_sc_reset();
+    return S_OK;
+}
+
+/* the pieces' "on" flags of the file are reloaded with the file only: they
+   change through fab_scroll_set_visible */
+
+//fab_scroll_set_recycler_active(path, on): a recycler (its object's active state)
+HRESULT fab_scroll_set_recycler_active(ScriptVariant **varlist, ScriptVariant **pretvar, int paramCount)
+{
+    const char *path = fab_arg_str(varlist, 0, paramCount);
+    LONG on = 0;
+    int i, found = 0;
+
+    fab_arg_long(varlist, 1, paramCount, &on);
+    for(i = 0; path && i < fab_sc.nrec; i++)
+    {
+        if(!strcmp(fab_sc.rec[i].path, path))
+        {
+            fab_sc.rec[i].active = on ? 1 : 0;
+            found = 1;
+        }
+    }
+    fab_ret_long(pretvar, found);
+    return S_OK;
+}
+
+//fab_scroll_set_visible(path, on): every piece at or below that object
+HRESULT fab_scroll_set_visible(ScriptVariant **varlist, ScriptVariant **pretvar, int paramCount)
+{
+    const char *path = fab_arg_str(varlist, 0, paramCount);
+    LONG on = 0;
+    int i, found = 0;
+    size_t ln;
+
+    fab_arg_long(varlist, 1, paramCount, &on);
+    if(!path)
+    {
+        fab_ret_long(pretvar, 0);
+        return S_OK;
+    }
+    ln = strlen(path);
+    for(i = 0; i < fab_sc.npiece; i++)
+    {
+        const char *p = fab_sc.piece[i].path;
+
+        if(!strncmp(p, path, ln) && (p[ln] == 0 || p[ln] == '/'))
+        {
+            fab_sc.piece[i].on = on ? 1 : 0;
+            found++;
+        }
+    }
+    fab_ret_long(pretvar, found);
+    return S_OK;
+}
+
+//fab_scroll_set_offset(path, dx, dy): a layer drawn moved by (dx, dy) world units
+//(y up), e.g. a rigid layer no recycler moves
+HRESULT fab_scroll_set_offset(ScriptVariant **varlist, ScriptVariant **pretvar, int paramCount)
+{
+    const char *path = fab_arg_str(varlist, 0, paramCount);
+    DOUBLE dx = 0, dy = 0;
+    int i, found = 0;
+
+    fab_arg_double(varlist, 1, paramCount, &dx);
+    fab_arg_double(varlist, 2, paramCount, &dy);
+    for(i = 0; path && i < fab_sc.nlayer; i++)
+    {
+        if(!strcmp(fab_sc.layer[i].path, path))
+        {
+            fab_sc.layer[i].ox = (float)dx;
+            fab_sc.layer[i].oy = (float)dy;
+            found = 1;
+        }
+    }
+    fab_ret_long(pretvar, found);
+    return S_OK;
+}
+
+//fab_scroll_set_clip_time(root, t): the clip of an animated root at t seconds (frame
+//1 + t x fps, the last one held); t < 0: the rest pose
+HRESULT fab_scroll_set_clip_time(ScriptVariant **varlist, ScriptVariant **pretvar, int paramCount)
+{
+    const char *path = fab_arg_str(varlist, 0, paramCount);
+    DOUBLE t = -1;
+    int i, found = 0;
+
+    fab_arg_double(varlist, 1, paramCount, &t);
+    for(i = 0; path && i < fab_sc.nanim; i++)
+    {
+        fab_sc_anim *an = &fab_sc.anim[i];
+
+        if(!strcmp(an->path, path))
+        {
+            an->frame = t < 0 ? 0 : 1 + (int)floor(t * an->fps + 1e-6);
+            if(an->frame >= an->nfr)
+            {
+                an->frame = an->nfr - 1;
+            }
+            found = 1;
+        }
+    }
+    fab_ret_long(pretvar, found);
+    return S_OK;
+}
+
+//fab_scroll_set_alpha(path, a): the opacity (0..1) of every piece at or below that
+//object path; returns the count
+HRESULT fab_scroll_set_alpha(ScriptVariant **varlist, ScriptVariant **pretvar, int paramCount)
+{
+    const char *path = fab_arg_str(varlist, 0, paramCount);
+    DOUBLE a = 1;
+    int i, found = 0;
+    size_t ln;
+
+    fab_arg_double(varlist, 1, paramCount, &a);
+    if(!path)
+    {
+        fab_ret_long(pretvar, 0);
+        return S_OK;
+    }
+    ln = strlen(path);
+    for(i = 0; i < fab_sc.npiece; i++)
+    {
+        const char *p = fab_sc.piece[i].path;
+
+        if(!strncmp(p, path, ln) && (p[ln] == 0 || p[ln] == '/'))
+        {
+            fab_sc.piece[i].alpha = a < 0 ? 0 : (a > 1 ? 1 : (float)a);
+            found++;
+        }
+    }
+    fab_ret_long(pretvar, found);
+    return S_OK;
+}
+
+//fab_scroll_set_texture_shift(path, px): the pieces of that path (or below it) drawn with
+//their image shifted left by px, wrapping (a material whose texture offset
+//scrolls, e.g. scrolling window quads); returns the count
+HRESULT fab_scroll_set_texture_shift(ScriptVariant **varlist, ScriptVariant **pretvar, int paramCount)
+{
+    const char *path = fab_arg_str(varlist, 0, paramCount);
+    LONG u = 0;
+    int i, found = 0;
+    size_t ln;
+
+    fab_arg_long(varlist, 1, paramCount, &u);
+    if(!path)
+    {
+        fab_ret_long(pretvar, 0);
+        return S_OK;
+    }
+    ln = strlen(path);
+    for(i = 0; i < fab_sc.npiece; i++)
+    {
+        const char *p = fab_sc.piece[i].path;
+
+        if(!strncmp(p, path, ln) && (p[ln] == 0 || p[ln] == '/'))
+        {
+            fab_sc.piece[i].u = (int)u;
+            found++;
+        }
+    }
+    fab_ret_long(pretvar, found);
+    return S_OK;
+}
+
+//fab_scroll_set_effect_param(path, k, value): parameter k of the native shader of every fx
+//piece at or below that path (the sea's _Scroll: k 0); returns the count
+HRESULT fab_scroll_set_effect_param(ScriptVariant **varlist, ScriptVariant **pretvar, int paramCount)
+{
+    const char *path = fab_arg_str(varlist, 0, paramCount);
+    LONG k = 0;
+    DOUBLE v = 0;
+    int i, found = 0;
+    size_t ln;
+
+    fab_arg_long(varlist, 1, paramCount, &k);
+    fab_arg_double(varlist, 2, paramCount, &v);
+    if(!path || k < 0 || k >= 16)
+    {
+        fab_ret_long(pretvar, 0);
+        return S_OK;
+    }
+    ln = strlen(path);
+    for(i = 0; i < fab_sc.npiece; i++)
+    {
+        const char *p = fab_sc.piece[i].path;
+
+        if(fab_sc.piece[i].fx && !strncmp(p, path, ln) && (p[ln] == 0 || p[ln] == '/'))
+        {
+            fab_sc.piece[i].fp[k] = (float)v;
+            found++;
+        }
+    }
+    fab_ret_long(pretvar, found);
+    return S_OK;
+}
+
+//fab_scroll_update(dt, camleft): moves and recycles the active recyclers'
+//layers (camleft: world x of the screen's left edge), then queues the shown
+//pieces; once per frame
+HRESULT fab_scroll_update(ScriptVariant **varlist, ScriptVariant **pretvar, int paramCount)
+{
+    DOUBLE dt = 0, cl = 0;
+    int i, k, j;
+
+    *pretvar = NULL;
+    if(!fab_sc.ok || !fab_arg_double(varlist, 0, paramCount, &dt) || !fab_arg_double(varlist, 1, paramCount, &cl))
+    {
+        return S_OK;
+    }
+    fab_sc.time += (float)dt;
+    for(i = 0; i < fab_sc.nrec; i++)
+    {
+        fab_sc_rec *r = &fab_sc.rec[i];
+
+        if(!r->active)
+        {
+            continue;
+        }
+        for(k = 0; k < r->n; k++)
+        {
+            int li = r->layer[k];
+            fab_sc_layer *l;
+
+            if(li < 0 || li >= fab_sc.nlayer)
+            {
+                continue;
+            }
+            l = &fab_sc.layer[li];
+            l->off += (float)dt * r->v[k];
+            /* Layer.Recylce(extraMargin) */
+            for(j = 0; j < fab_sc.npiece; j++)
+            {
+                fab_sc_piece *q = &fab_sc.piece[j];
+                float x;
+
+                if(q->layer != li)
+                {
+                    continue;
+                }
+                x = q->x0 + l->off + q->dx;
+                if(x < (float)cl - r->margin - q->hw - l->pad)
+                {
+                    q->dx += FAB_SC_CAMW + r->margin * 2 + q->hw + l->pad;
+                }
+            }
+        }
+    }
+    /* the scrolling materials (uv lines) */
+    for(j = 0; j < fab_sc.npiece; j++)
+    {
+        fab_sc_piece *q = &fab_sc.piece[j];
+
+        if(q->uspeed != 0 && q->img >= 0 && q->img < fab_sc.nimg && fab_sc.img[q->img].w > 0)
+        {
+            float w = (float)fab_sc.img[q->img].w;
+
+            q->uacc = fmodf(q->uacc + (float)dt * q->uspeed, w);
+            if(q->uacc < 0)
+            {
+                q->uacc += w;
+            }
+            q->u = (int)q->uacc;
+        }
+    }
+    /* the emitters of the active recyclers: emission, motion, death */
+    for(i = 0; i < fab_sc.nemit; i++)
+    {
+        fab_sc_emitter *e = &fab_sc.emit[i];
+
+        if(e->owner >= 0 && e->owner < fab_sc.nrec && !fab_sc.rec[e->owner].active)
+        {
+            continue;
+        }
+        for(k = 0; k < e->n; k++)
+        {
+            fab_sc_particle *p = &e->p[k];
+
+            p->t += (float)dt;
+            if(p->t >= e->life)
+            {
+                e->p[k--] = e->p[--e->n];
+                continue;
+            }
+            p->x += e->d[0] * e->speed * (float)dt;
+            p->y += e->d[1] * e->speed * (float)dt;
+            p->z += e->d[2] * e->speed * (float)dt;
+        }
+        e->acc += (float)dt * e->rate;
+        while(e->acc >= 1.0f)
+        {
+            float r = e->radius * sqrtf(fab_sc_rand01()), th = 6.2831853f * fab_sc_rand01();
+            float cu = r * cosf(th), cv = r * sinf(th);
+            fab_sc_particle *p;
+
+            e->acc -= 1.0f;
+            if(e->n >= FAB_SC_MAXP)
+            {
+                continue;
+            }
+            p = &e->p[e->n++];
+            p->x = e->x + e->u[0] * cu + e->v[0] * cv;
+            p->y = e->y + e->u[1] * cu + e->v[1] * cv;
+            p->z = e->z + e->u[2] * cu + e->v[2] * cv;
+            p->a = e->amin + (e->amax - e->amin) * fab_sc_rand01();
+            p->t = 0;
+        }
+        /* screen origin of the level: x = -advancex, row of y + z = 0 */
+        /* (x, y): screen place of the level picture's top-left */
+        spriteq_add_callback((int)floorf(-advancex + 0.5f), (int)floorf(-advancey + 0.5f), e->depth, 0, fab_sc_streaks, e);
+    }
+    for(j = 0; j < fab_sc.npiece; j++)
+    {
+        fab_sc_piece *q = &fab_sc.piece[j];
+        fab_sc_layer *l = &fab_sc.layer[q->layer];
+        int x, y, z, sid;
+
+        if(q->fr)
+        {
+            /* animated piece: the frame of its clip (0: the rest pose, shown
+               when on; the clip's frames show what the clip shows) */
+            int f = fab_sc.anim[q->anim].frame;
+
+            if(f >= q->nfr)
+            {
+                f = q->nfr - 1;
+            }
+            if(f == 0 && !q->on)
+            {
+                continue;
+            }
+            q->img = q->fr[f * 3];
+            q->col = q->fr[f * 3 + 1];
+            q->row = q->fr[f * 3 + 2];
+            if(q->img < 0)
+            {
+                continue;
+            }
+            q->w = fab_sc.img[q->img].w;
+            q->h = fab_sc.img[q->img].h;
+        }
+        else if(!q->on)
+        {
+            continue;
+        }
+        if(q->img < 0 || q->alpha <= 0 || (l->owner >= 0 && l->owner < fab_sc.nrec && !fab_sc.rec[l->owner].active))
+        {
+            continue;
+        }
+        /* truncated as the engine's layers and panels are ((int)(offset -
+           advancex)): rounded, a piece snapped half a pixel of camera travel
+           apart from the panel beside it, and their seam shimmered while the
+           camera crept (the Train's wagon sides) */
+        x = (int)(q->col + (l->off + q->dx + l->ox) * FAB_SC_PPU - advancex);
+        y = (int)floorf(q->row - l->oy * FAB_SC_PPU - advancey + 0.5f);
+        if(x >= videomodes.hRes || x + q->w <= 0 || y >= videomodes.vRes || y + q->h <= 0)
+        {
+            continue;
+        }
+        if(q->group == 0)
+        {
+            z = MIN_INT;
+            sid = -1000000 + j;
+        }
+        else if(q->group == 1)
+        {
+            /* the sort id keeps pieces of the same depth in file order: with
+               0 for all, the queue's sort (not stable) swapped them from one
+               frame to the next (the Set's fallen spotlight and its shadow,
+               both at depth 562, flickered) */
+            z = q->depth;
+            sid = j;
+        }
+        else
+        {
+            z = FRONTPANEL_Z;
+            sid = -1000000 + j;
+        }
+        spriteq_add_callback(x, y, z, sid, q->fx ? fab_sc_fx : fab_sc_blit, q);
+    }
+    return S_OK;
 }

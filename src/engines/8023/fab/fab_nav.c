@@ -1,6 +1,6 @@
 /*
  * fab/fab_nav.c - Navigation map: walkable area, floor height, ray casts, paths.
- * Part of any.c: #included by it, not compiled on its own.
+ * Part of fab.c: #included by it, not compiled on its own.
  */
 
 /* ========================================================= navigation map */
