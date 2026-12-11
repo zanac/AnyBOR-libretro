@@ -5137,5 +5137,6 @@ typedef struct
 
 extern s_savelevel   *savelevel;
 extern s_savescore    savescore;
+extern char            fab_hsname[MAX_PLAYERS][MAX_NAME_LEN];
 
 #endif

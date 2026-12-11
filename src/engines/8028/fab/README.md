@@ -175,6 +175,15 @@ Active only through the core options **Credit Setting** (`Off` default = stock b
 | `fab_continue_end()` | stops the countdown |
 | `fab_continue_set(label_font, number_font, label_y, number_y, "label", seconds)` | optional automatic mode: the engine shows the label and number and ends the level at `0` when every player is out |
 
+### High scores
+
+| Function | Description |
+| --- | --- |
+| `fab_hiscore_rank(score)` | the place `0..9` the score would take in the table (strictly above an entry, as the Hall of Fame screen decides), `-1` if it does not enter |
+| `fab_hiscore_score(i)` | score of the entry `i` (`0` is the best), at most 2147483647 |
+| `fab_hiscore_name(i)` | name of the entry `i` |
+| `fab_hiscore_set_name(player, "ABC")` | name the Hall of Fame saves for that player instead of the character name (`""` removes it); it is cleared when the Hall of Fame has saved. The player's own name, used by `nosame` and the select screen, is not changed |
+
 ### Game
 
 | Function | Description |

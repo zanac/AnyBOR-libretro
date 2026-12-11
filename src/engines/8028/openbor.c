@@ -99,6 +99,7 @@ s_savelevel *savelevel;
 static char **savelevel_allowselect_args;
 static size_t savelevel_count;
 s_savescore savescore;
+char fab_hsname[MAX_PLAYERS][MAX_NAME_LEN];   // names the Hall of Fame saves instead of the character name (fab_hiscore_set_name)
 s_savedata savedata;
 
 static void clear_saved_allowselect_arguments(void);
@@ -53409,7 +53410,7 @@ void hallfame(int addtoscore)
             if(player[p].score > savescore.highsc[9])
             {
                 savescore.highsc[9] = player[p].score;
-                strcpy(savescore.hscoren[9], player[p].name);
+                strcpy(savescore.hscoren[9], fab_hsname[p][0] ? fab_hsname[p] : player[p].name);
                 topten[9] = 1;
 
                 for(i = 8; i >= 0 && player[p].score > savescore.highsc[i]; i--)
@@ -53417,7 +53418,7 @@ void hallfame(int addtoscore)
                     score = savescore.highsc[i];
                     strcpy(name, savescore.hscoren[i]);
                     savescore.highsc[i] = player[p].score;
-                    strcpy(savescore.hscoren[i], player[p].name);
+                    strcpy(savescore.hscoren[i], fab_hsname[p][0] ? fab_hsname[p] : player[p].name);
                     topten[i] = 1;
                     savescore.highsc[i + 1] = score;
                     strcpy(savescore.hscoren[i + 1], name);
@@ -53426,6 +53427,7 @@ void hallfame(int addtoscore)
             }
         }
         saveHighScoreFile();
+        memset(fab_hsname, 0, sizeof(fab_hsname));
     }
 
     _time = 0;

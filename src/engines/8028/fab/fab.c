@@ -78,6 +78,7 @@
 #include "fab/fab_nav.c"
 #include "fab/fab_camera.c"
 #include "fab/fab_credit.c"
+#include "fab/fab_hiscore.c"
 #include "fab/fab_postfx.c"
 #include "fab/fab_scroll.c"
 #include "fab/fab_fx.c"
