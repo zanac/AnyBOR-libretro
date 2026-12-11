@@ -60020,7 +60020,23 @@ void openborMain(int argc, char **argv)
         if (goto_mainmenu_flag != 0) goto_mainmenu_flag = 0;
         if(!started)
         {
-            if((_time % global_config.game_speed) < (global_config.game_speed / 2))
+            if(obor_profile_is_fab() && obor_credit_arcade())
+            {
+                /* arcade with coins: INSERT COIN until there is a credit, then PRESS START, and the credit counter */
+                int havecredit = 0, shown = 0;
+
+                for(i = 0; i < MAX_PLAYERS; i++)
+                {
+                    if(noshare ? player[i].credits > 0 : credits > 0) havecredit = 1;
+                    if(noshare ? player[i].credits > shown : credits > shown) shown = noshare ? player[i].credits : credits;
+                }
+                if((_time % global_config.game_speed) < (global_config.game_speed / 2))
+                {
+                    _menutextm(0, 0, 0, havecredit ? Tr("PRESS START") : Tr("INSERT COIN"));
+                }
+                _menutextm(0, 2, 0, Tr("CREDIT %i"), shown);
+            }
+            else if((_time % global_config.game_speed) < (global_config.game_speed / 2))
             {
                 _menutextm(0, 0, 0, Tr("PRESS START"));
             }

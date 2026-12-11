@@ -83,7 +83,9 @@ void fab_credit_read_pads(void)
            from the held ones, which are cleared below */
         int held = (control->keyflags & FLAG_ESC) != 0;
 
-        if(held && !fab_select_was_held[p]) fab_coin_insert(p);
+        /* the Esc button is the same key (port 0 Select) in every player control, so one press shows up
+           as an edge in all of them: it is one coin, counted once */
+        if(held && !fab_select_was_held[p] && p == 0) fab_coin_insert(p);
         fab_select_was_held[p] = held;
         control->newkeyflags &= ~FLAG_ESC;
         control->keyflags &= ~FLAG_ESC;
