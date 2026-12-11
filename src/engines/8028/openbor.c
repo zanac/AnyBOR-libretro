@@ -53992,10 +53992,10 @@ static void fab_pal_rect(int p, int nplayers, int *x0, int *y0, int *w, int *h)
 {
 	/* the three panels of the select background */
 	(void)nplayers;
-	*w = 144;
-	*x0 = 6 + p * 162;
-	*y0 = 102;
-	*h = 150;
+	*w = 134;
+	*x0 = 11 + p * 162;
+	*y0 = 109;
+	*h = 144;
 }
 
 /* moves the grid cursor; dx/dy are -1/0/1. Taken maps are skipped. */
@@ -54046,12 +54046,12 @@ static void fab_pal_draw(int p, int nplayers, entity **example)
 	n = fab_pal_list(model, list);
 	rows = (n + FABPAL_COLS - 1) / FABPAL_COLS;
 	fab_pal_rect(p, nplayers, &x0, &y0, &w, &h);
-	cw = (w - 6) / FABPAL_COLS;
+	cw = (w - 4) / FABPAL_COLS;
 	ch = (h - 26) / (rows > 0 ? rows : 1);
 	spriteq_add_box(x0, y0, w, h, 9000, 0x302020, NULL);
 	for (k = 0; k < n; k++)
 	{
-		int cx = x0 + 3 + (k % FABPAL_COLS) * cw;
+		int cx = x0 + 2 + (k % FABPAL_COLS) * cw;
 		int cy = y0 + 22 + (k / FABPAL_COLS) * ch;
 		int sel = (list[k] == player[p].colourmap);
 		int taken = fab_pal_taken(p, list[k], nplayers, example);
