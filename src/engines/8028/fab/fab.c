@@ -67,6 +67,7 @@
 
 #include <time.h>
 #include <math.h>
+#include "anybor_master_revision.h"
 #include "fab/fab_prof.h"
 
 #include "png.h"
@@ -76,6 +77,7 @@
 #include "fab/fab_profiler.c"
 #include "fab/fab_nav.c"
 #include "fab/fab_camera.c"
+#include "fab/fab_credit.c"
 #include "fab/fab_postfx.c"
 #include "fab/fab_scroll.c"
 #include "fab/fab_fx.c"

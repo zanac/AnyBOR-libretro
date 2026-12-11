@@ -160,6 +160,21 @@ in `[ylo, yhi]` while it is on. Units are whatever the mod uses.
 | --- | --- |
 | `fab_camera_override(on, x, y)` | `1`: the engine's scroll position is set to (x, y) pixels every frame, after the engine's own scrolling; the level position follows x, so `at` spawns still work; `0`: back to the engine's scrolling |
 
+### Credits (arcade coin handling)
+
+Active only through the core options **Credit Setting** (`Off` default = stock behavior, `Free Play`, `On`) and, when `On`, **Coin Slot** (`Both` = one shared credit pool, `Each side` = per-player credits; it overrides the module's `noshare`). With `On`, Select inserts a coin instead of acting as Esc, and credits start from zero.
+
+| Function | Description |
+| --- | --- |
+| `fab_credit_mode()` | `0` Off, `1` Free Play, `2` On |
+| `fab_credits_get(player)` | credits available to that player (the shared pool unless Coin Slot is `Each side`) |
+| `fab_credit_spend(player)` | consumes one credit; returns `1` if it did |
+| `fab_continue_begin(seconds)` | starts the continue countdown; a coin restarts it at `seconds`, any button press skips the rest of the current second |
+| `fab_continue_remaining()` | whole seconds left, `0` when not running |
+| `fab_continue_manage(on)` | a script that runs its own game over declares it every frame while it does; the engine's time over (everybody out, no credits) then waits for the countdown. Without it, or `fab_continue_set`, the stock end applies in arcade mode too |
+| `fab_continue_end()` | stops the countdown |
+| `fab_continue_set(label_font, number_font, label_y, number_y, "label", seconds)` | optional automatic mode: the engine shows the label and number and ends the level at `0` when every player is out |
+
 ### Game
 
 | Function | Description |

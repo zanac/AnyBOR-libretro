@@ -677,6 +677,7 @@ static bool engine_options_manual(void)
 
 static int g_engine_options_visible = -1;
 static int g_crt_options_visible = -1;
+static int g_coin_option_visible = -1;
 
 static const char *const kCrtCanvasWidths[] = { "Keep Game Width", "320px", "512px", "640px" };
 static const char *const kCrtCanvasHeights[] = {
@@ -779,6 +780,15 @@ static bool update_option_visibility(void)
             changed = changed || accepted;
         }
         if (delivered) g_crt_options_visible = (int)visible;
+    }
+    /* Coin Slot only matters when Credit Setting is On, so it is shown only then */
+    bool coin_visible = !strcmp(option_value("anybor_credit_setting"), "On");
+    if (g_coin_option_visible != (int)coin_visible) {
+        struct retro_core_option_display display = { "anybor_coin_slot", coin_visible };
+        if (env_cb(RETRO_ENVIRONMENT_SET_CORE_OPTIONS_DISPLAY, &display)) {
+            g_coin_option_visible = (int)coin_visible;
+            changed = true;
+        }
     }
     return changed;
 }
@@ -1388,6 +1398,19 @@ void retro_set_environment(retro_environment_t cb)
               NULL, "system",
               { { "On", NULL }, { "Off", NULL }, { NULL, NULL } },
               OBOR_STATE_COMPRESSION_DEFAULT },
+            { "anybor_credit_setting", "Credit Setting", "Credit Setting",
+              "8028-fab profile only. Off: the game's own credits and continues. "
+              "Free Play: there is always a credit. On: arcade credits - Select inserts a coin "
+              "(it no longer acts as Esc), the game starts with no credits and a continue "
+              "countdown runs when the last player dies. Applies when content is loaded.",
+              NULL, "system",
+              { { "Off", NULL }, { "Free Play", NULL }, { "On", NULL }, { NULL, NULL } }, "Off" },
+            { "anybor_coin_slot", "Coin Slot", "Coin Slot",
+              "Credit Setting On only. Both: one coin slot shared by all players, Select on any "
+              "pad adds a shared credit. Each side: every player has a coin slot of their own, "
+              "Select on a pad adds a credit for that player only.",
+              NULL, "system",
+              { { "Both", NULL }, { "Each side", NULL }, { NULL, NULL } }, "Both" },
             { "anybor_gamelog", "Forward Game Log",
               "Forward Game Log",
               "Mirror the game's OpenBorLog into the frontend log "
@@ -1475,6 +1498,8 @@ void retro_set_environment(retro_environment_t cb)
         { kEngineOptionGroups[4].key, values[4] },
         { "anybor_state_content", "Save State Content; " OBOR_STATE_CONTENT_VALUES },
         { "anybor_state_compression", "Save State Compression; " OBOR_STATE_COMPRESSION_VALUES },
+        { "anybor_credit_setting", "Credit Setting; Off|Free Play|On" },
+        { "anybor_coin_slot", "Coin Slot; Both|Each side" },
         { "anybor_gamelog", "Forward Game Log; Off|On" },
         { "anybor_clear_local_data", "Clear Current Game Saved Data on Load; Off|On" },
         { "anybor_clear_game_cache", "Clear Current Game Cache on Unload; On|Off" },
@@ -1847,6 +1872,17 @@ static bool boot_engine(void)
     boot.profile_build = (uint32_t)selected_profile->build;
     boot.profile_key = selected_profile->name;
     boot.profile_features = selected_profile->features;
+    /* the credit options become profile features the engine reads (see
+     * obor_credit_arcade() and friends); only the FAB profile understands them */
+    if (selected_profile->features & OBOR_PROFILE_FAB_8028) {
+        const char *credit = option_value("anybor_credit_setting");
+        if (!strcmp(credit, "Free Play")) boot.profile_features |= OBOR_PROFILE_CREDIT_FREEPLAY;
+        else if (!strcmp(credit, "On")) {
+            boot.profile_features |= OBOR_PROFILE_CREDIT_ARCADE;
+            if (!strcmp(option_value("anybor_coin_slot"), "Each side"))
+                boot.profile_features |= OBOR_PROFILE_COIN_EACH;
+        }
+    }
     boot.resource_event = engine_resource_event;
     boot.state_content = obor_state_session_settings.content;
     boot.state_compression = obor_state_session_settings.compression;

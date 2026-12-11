@@ -26,6 +26,28 @@ static inline int obor_profile_is_ncc(void)
 
 /* The 8028-fab profile runs the file-cache change added for it: a blocked
  * reader is served first. The other 8028 profiles keep the original behavior. */
+/* Credit Setting = Free Play: a credit is always available (8028-fab only) */
+static inline int obor_credit_freeplay(void)
+{
+    return (obor_profile_features & OBOR_PROFILE_FAB_8028) &&
+           (obor_profile_features & OBOR_PROFILE_CREDIT_FREEPLAY);
+}
+
+/* Credit Setting = On: arcade credits. Select is a coin, the game starts with
+   none, a continue countdown runs at the last death (8028-fab only) */
+static inline int obor_credit_arcade(void)
+{
+    return (obor_profile_features & OBOR_PROFILE_FAB_8028) &&
+           (obor_profile_features & OBOR_PROFILE_CREDIT_ARCADE);
+}
+
+/* Coin Slot = Each side: one coin slot and credit counter per player instead
+   of one shared pool (only meaningful with arcade credits) */
+static inline int obor_coin_each(void)
+{
+    return obor_credit_arcade() && (obor_profile_features & OBOR_PROFILE_COIN_EACH);
+}
+
 static inline int obor_profile_is_fab(void)
 {
     return (obor_profile_features & OBOR_PROFILE_FAB_8028) != 0;

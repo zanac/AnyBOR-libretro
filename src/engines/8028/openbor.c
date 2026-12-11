@@ -26124,7 +26124,9 @@ void updatestatus() {
         /*
         * Begin joining when the player has access to a credit.
         */
-        if( !nojoin && (player[i].credits || credits || (!player[i].hasplayed && noshare))) {
+        /* arcade credits: the free first join of noshare games is not free,
+           a credit has to be inserted */
+        if( !nojoin && (player[i].credits || credits || (!player[i].hasplayed && noshare && !obor_credit_arcade()))) {
             
             if(player[i].playkeys & FLAG_START) {
                 player[i].lives = 0;
@@ -26150,7 +26152,7 @@ void updatestatus() {
                 * pool.
                 */
                 if(!player[i].hasplayed && noshare) {
-                    player[i].credits = CONTINUES;
+                    if(!obor_credit_arcade()) player[i].credits = CONTINUES;
                 }
 
                 /*
@@ -44467,7 +44469,9 @@ void player_die_entity(entity* acting_entity)
             timeleft = 10 * global_config.counter_speed;
 
 			// No one joining in?
-            if(all_p_nojoin)
+            /* arcade credits: no 0.5 s shortcut, the continue countdown needs
+               time to be shown (fab/fab_credit.c) */
+            if(all_p_nojoin && !obor_credit_arcade())
             {
 				// If the player can't continue, let's set the time over
 				// to end almost instantly so they won't have to wait.
@@ -50415,6 +50419,9 @@ void kill_all_players_by_timeover()
     }
 }
 
+/* fab/fab_credit.c: 1 while a continue countdown decides when the game ends */
+int fab_continue_owns_game_end(void);
+
 void time_over()
 {
     if(level->type == 1)
@@ -51364,6 +51371,12 @@ void inputrefresh(int playrecmode) {
     s_player *acting_player;
 
     control_update(playercontrolpointers, MAX_PLAYERS);
+    if(obor_profile_is_fab())
+    {
+        /* 8028-fab: Select as coin, free play (fab/fab_credit.c) */
+        extern void fab_credit_read_pads(void);
+        fab_credit_read_pads();
+    }
 
     bothkeys = 0;
     bothnewkeys = 0;
@@ -52014,6 +52027,8 @@ void update(int ingame, int usevwait)
                     /* 8028-fab camera override (fab/fab.c) */
                     extern void fab_camera_apply(void);
                     fab_camera_apply();
+                    extern void fab_credit_frame_update(void);
+                    fab_credit_frame_update();
                 }
                 if(!freezeall)
                 {
@@ -52047,7 +52062,9 @@ void update(int ingame, int usevwait)
                             --timeleft;
                         }
                         else if((level->settime > 0 && all_p_nojoin) ||
-                                ( ((!noshare && credits < 1) || (noshare && all_p_nocredits))
+                                /* arcade credits: a continue countdown that is running or
+                                   owned by a script ends the game itself */
+                                ( !(obor_credit_arcade() && fab_continue_owns_game_end()) && ((!noshare && credits < 1) || (noshare && all_p_nocredits))
                                  && all_p_nojoin )
                                )
                         {
@@ -54085,13 +54102,14 @@ int selectplayer(int *players, char *filename, int useSavedGame)
 
 		if (!noshare)
 		{
-			credits = CONTINUES;
+			/* arcade credits: the game starts with the coins inserted so far, not CONTINUES */
+			if(!obor_credit_arcade()) credits = CONTINUES;
 		}
 		else for (i = 0; i < set->maxplayers; i++)
 		{
 			if (players[i])
 			{
-				player[i].credits = CONTINUES;
+				if(!obor_credit_arcade()) player[i].credits = CONTINUES;
 			}
 		}
 
@@ -54309,7 +54327,7 @@ int selectplayer(int *players, char *filename, int useSavedGame)
 					}
 				}
 				else if (!player[i].hasplayed
-					&& (noshare || credits > 0)
+					&& ((noshare && (!obor_credit_arcade() || player[i].credits > 0)) || (!noshare && credits > 0))
 					&& (player[i].newkeys & FLAG_ANYBUTTON))
 				{
 
@@ -54320,7 +54338,7 @@ int selectplayer(int *players, char *filename, int useSavedGame)
 					// Noshare means each player has their own credit pool.
 					if (noshare)
 					{
-						player[i].credits = CONTINUES;
+						if(!obor_credit_arcade()) player[i].credits = CONTINUES;
 					}
 
 					// Credits cheat = infinite credits. If that's not enabled,
@@ -54621,13 +54639,14 @@ static int obor_ncc_selectplayer(int *players, char *filename, int useSavedGame)
 
 		if (!noshare)
 		{
-			credits = CONTINUES;
+			/* same as in selectplayer() */
+			if(!obor_credit_arcade()) credits = CONTINUES;
 		}
 		else for (i = 0; i < set->maxplayers; i++)
 		{
 			if (players[i])
 			{
-				player[i].credits = CONTINUES;
+				if(!obor_credit_arcade()) player[i].credits = CONTINUES;
 			}
 		}
 
@@ -54845,7 +54864,7 @@ static int obor_ncc_selectplayer(int *players, char *filename, int useSavedGame)
 					}
 				}
 				else if (!player[i].hasplayed
-					&& (noshare || credits > 0)
+					&& ((noshare && (!obor_credit_arcade() || player[i].credits > 0)) || (!noshare && credits > 0))
 					&& any_button_except_esc(player[i].newkeys))
 				{
 
@@ -54856,7 +54875,7 @@ static int obor_ncc_selectplayer(int *players, char *filename, int useSavedGame)
 					// Noshare means each player has their own credit pool.
 					if (noshare)
 					{
-						player[i].credits = CONTINUES;
+						if(!obor_credit_arcade()) player[i].credits = CONTINUES;
 					}
 
 					// Credits cheat = infinite credits. If that's not enabled,

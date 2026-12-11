@@ -36,6 +36,11 @@ extern "C" {
 #define OBOR_PROFILE_LNS_6330 (1u << 2)
 #define OBOR_PROFILE_NCC_8023 (1u << 3)
 #define OBOR_PROFILE_FAB_8028 (1u << 4)
+/* Session settings added to the profile features at boot (8028-fab only):
+ * Credit Setting = Free Play, Credit Setting = On, Coin Slot = Each side. */
+#define OBOR_PROFILE_CREDIT_FREEPLAY (1u << 5)
+#define OBOR_PROFILE_CREDIT_ARCADE   (1u << 6)
+#define OBOR_PROFILE_COIN_EACH       (1u << 7)
 enum { OBOR_RESOURCE_FILE_OPEN = 1, OBOR_RESOURCE_FILE_CLOSE,
        OBOR_RESOURCE_FD_OPEN, OBOR_RESOURCE_FD_CLOSE };
 

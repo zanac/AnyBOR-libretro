@@ -17,6 +17,14 @@ void fab_register_functions(List *list)
     List_InsertAfter(list, (void *)fab_nav_set_patch, "fab_nav_set_patch");
     List_InsertAfter(list, (void *)fab_nav_find_path, "fab_nav_find_path");
     List_InsertAfter(list, (void *)fab_camera_override, "fab_camera_override");
+    List_InsertAfter(list, (void *)fab_continue_set, "fab_continue_set");
+    List_InsertAfter(list, (void *)fab_credit_mode, "fab_credit_mode");
+    List_InsertAfter(list, (void *)fab_credits_get, "fab_credits_get");
+    List_InsertAfter(list, (void *)fab_continue_manage, "fab_continue_manage");
+    List_InsertAfter(list, (void *)fab_continue_begin, "fab_continue_begin");
+    List_InsertAfter(list, (void *)fab_continue_remaining, "fab_continue_remaining");
+    List_InsertAfter(list, (void *)fab_continue_end, "fab_continue_end");
+    List_InsertAfter(list, (void *)fab_credit_spend, "fab_credit_spend");
     List_InsertAfter(list, (void *)fab_grade_load, "fab_grade_load");
     List_InsertAfter(list, (void *)fab_grade_enable, "fab_grade_enable");
     List_InsertAfter(list, (void *)fab_bloom_set, "fab_bloom_set");
