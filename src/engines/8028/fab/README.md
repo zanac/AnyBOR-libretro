@@ -183,6 +183,7 @@ Active only through the core options **Credit Setting** (`Off` default = stock b
 | `fab_hiscore_score(i)` | score of the entry `i` (`0` is the best), at most 2147483647 |
 | `fab_hiscore_name(i)` | name of the entry `i` |
 | `fab_hiscore_set_name(player, "ABC")` | name the Hall of Fame saves for that player instead of the character name (`""` removes it); it is cleared when the Hall of Fame has saved. The player's own name, used by `nosame` and the select screen, is not changed |
+| `fab_slot_text(player, hide)` | `1`: the engine does not draw the join text of that slot (Credit n / Press Start / GAME OVER) while the player has no entity, so a script can draw its own; `0` gives it back |
 
 ### Game
 

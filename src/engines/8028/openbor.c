@@ -99,6 +99,7 @@ s_savelevel *savelevel;
 static char **savelevel_allowselect_args;
 static size_t savelevel_count;
 s_savescore savescore;
+char fab_slot_hide[MAX_PLAYERS];                // slots whose join text (Credit / Press Start / GAME OVER) a script draws itself (fab_slot_text)
 char fab_hsname[MAX_PLAYERS][MAX_NAME_LEN];   // names the Hall of Fame saves instead of the character name (fab_hiscore_set_name)
 s_savedata savedata;
 
@@ -27165,6 +27166,10 @@ void predrawstatus()
                 spriteq_add_sprite(videomodes.shiftpos[i] + picon[i][0], picon[i][1], 10000, icon, &drawmethod, 0);
             }
             }
+        }
+        else if(obor_profile_is_fab() && fab_slot_hide[i])
+        {
+            /* a script draws the text of this slot */
         }
         else if(player[i].credits || credits || (!player[i].hasplayed && noshare))
         {

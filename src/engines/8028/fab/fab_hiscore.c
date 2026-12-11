@@ -11,6 +11,9 @@
  *                                 instead of the name of the character ("" removes it).
  *                                 The name of the player (used by "nosame" and by
  *                                 the select screen) is not touched.
+ *   fab_slot_text(p, hide)        hide != 0: the engine does not draw the join text of the
+ *                                 slot p (Credit n / Press Start / GAME OVER) while the player
+ *                                 has no entity, so a script can draw its own; 0 gives it back
  */
 
 /* ============================================================ high scores */
@@ -68,5 +71,16 @@ HRESULT fab_hiscore_set_name(ScriptVariant **varlist, ScriptVariant **pretvar, i
     strncpy(fab_hsname[p], name, MAX_NAME_LEN - 1);
     fab_hsname[p][MAX_NAME_LEN - 1] = 0;
     fab_ret_long(pretvar, 1);
+    return S_OK;
+}
+
+HRESULT fab_slot_text(ScriptVariant **varlist, ScriptVariant **pretvar, int paramCount)
+{
+    LONG p = 0, hide = 0;
+
+    fab_arg_long(varlist, 0, paramCount, &p);
+    fab_arg_long(varlist, 1, paramCount, &hide);
+    if(p >= 0 && p < MAX_PLAYERS) fab_slot_hide[p] = hide ? 1 : 0;
+    fab_ret_long(pretvar, 0);
     return S_OK;
 }
