@@ -59829,8 +59829,33 @@ void openborMain(int argc, char **argv)
             }
             if(bothnewkeys & (FLAG_ANYBUTTON))
             {
-                started = 1;
-                relback = 1;
+                if(obor_profile_is_fab() && (obor_credit_arcade() || obor_credit_freeplay()))
+                {
+                    /* arcade: no menus, Start begins the first set (Arcade Mode) when
+                       there is a credit for the player who pressed it */
+                    int ok = 0;
+
+                    for(i = 0; i < MAX_PLAYERS; i++)
+                    {
+                        if((player[i].newkeys & FLAG_ANYBUTTON) && (noshare ? player[i].credits > 0 : credits > 0)) ok = 1;
+                    }
+                    if(ok)
+                    {
+                        for(i = 0; i < MAX_PLAYERS; i++)
+                        {
+                            players[i] = player[i].newkeys & (FLAG_ANYBUTTON);
+                        }
+                        loadGameFile();
+                        playgame(players, 0, 0);
+                        relback = 1;
+                        introtime = _time + global_config.game_speed * 20;
+                    }
+                }
+                else
+                {
+                    started = 1;
+                    relback = 1;
+                }
             }
         }
         else if(skiptoset >= 0)
