@@ -4276,7 +4276,11 @@ HRESULT any_scroll_frame(ScriptVariant **varlist, ScriptVariant **pretvar, int p
         {
             continue;
         }
-        x = (int)floorf(q->col + (l->off + q->dx + l->ox) * ANY_SC_PPU - advancex + 0.5f);
+        /* truncated as the engine's layers and panels are ((int)(offset -
+           advancex)): rounded, a piece snapped half a pixel of camera travel
+           apart from the panel beside it, and their seam shimmered while the
+           camera crept (the Train's wagon sides) */
+        x = (int)(q->col + (l->off + q->dx + l->ox) * ANY_SC_PPU - advancex);
         y = (int)floorf(q->row - l->oy * ANY_SC_PPU - advancey + 0.5f);
         if(x >= videomodes.hRes || x + q->w <= 0 || y >= videomodes.vRes || y + q->h <= 0)
         {

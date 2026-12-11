@@ -391,6 +391,18 @@ HRESULT Interpreter_Call(Interpreter *pinterpreter) {
             List_Includes(pinterpreter->ptheFunctionList, currentCall->functionRef);
 
             printf("Script function '%s' returned an exception. See any preceding error messages above for details.\n", List_GetName(pinterpreter->ptheFunctionList));
+            {
+                /* Name the script function that made the call: the last
+                 * FUNCDECL before it in the instruction list. */
+                ptrdiff_t at = currentCall - pinterpreter->instructionStorage;
+                const char *caller = NULL;
+                Node *node = pinterpreter->theInstructionList.first;
+                ptrdiff_t k;
+                for(k = 0; node && k <= at && k < pinterpreter->theInstructionList.size; k++, node = node->next) {
+                    if(pinterpreter->instructionStorage[k].OpCode == FUNCDECL && node->name) caller = node->name;
+                }
+                if(caller) printf(" called from script function '%s'\n", caller);
+            }
 
             if(paramCount > 0) {
                 printf(" parameters: ");
