@@ -182,6 +182,7 @@ Active only through the core options **Credit Setting** (`Off` default = stock b
 | `fab_hiscore_rank(score)` | the place `0..9` the score would take in the table (strictly above an entry, as the Hall of Fame screen decides), `-1` if it does not enter |
 | `fab_hiscore_score(i)` | score of the entry `i` (`0` is the best), at most 2147483647 |
 | `fab_hiscore_name(i)` | name of the entry `i` |
+| `fab_hiscore_default(i, score, "ABC")` | starting value of the entry `i`, like the default table of an arcade game: set only while that entry and the ones below it are empty and the entry above is higher, so a saved table is never overwritten; returns 1 if set |
 | `fab_hiscore_set_name(player, "ABC")` | name the Hall of Fame saves for that player instead of the character name (`""` removes it); it is cleared when the Hall of Fame has saved. The player's own name, used by `nosame` and the select screen, is not changed |
 | `fab_slot_text(player, hide)` | `1`: the engine does not draw the join text of that slot (Credit n / Press Start / GAME OVER) while the player has no entity, so a script can draw its own; `0` gives it back |
 

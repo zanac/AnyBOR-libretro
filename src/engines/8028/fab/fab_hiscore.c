@@ -7,6 +7,11 @@
  *                                 strictly above the entry), -1: not in the table
  *   fab_hiscore_score(i)          score of the entry i (0 is the best), clamped to 2^31-1
  *   fab_hiscore_name(i)           name of the entry i
+ *   fab_hiscore_default(i, score, name)
+ *                                 gives the entry i a starting value, like the default table of an
+ *                                 arcade game, but only while that entry and all the ones below it
+ *                                 are still empty and the entry above it is higher (so the table
+ *                                 stays sorted and a saved table is never overwritten); 1 if set
  *   fab_hiscore_set_name(p, name) name the Hall of Fame saves for player p
  *                                 instead of the name of the character ("" removes it).
  *                                 The name of the player (used by "nosame" and by
@@ -56,6 +61,32 @@ HRESULT fab_hiscore_name(ScriptVariant **varlist, ScriptVariant **pretvar, int p
     if(i < 0 || i > 9) i = 0;
     ScriptVariant_ChangeType(*pretvar, VT_STR);
     (*pretvar)->strVal = StrCache_CreateNewFrom(savescore.hscoren[i]);
+    return S_OK;
+}
+
+HRESULT fab_hiscore_default(ScriptVariant **varlist, ScriptVariant **pretvar, int paramCount)
+{
+    LONG i = 0, score = 0;
+    const char *name;
+    int j, ok = 1;
+
+    if(!fab_require_args("fab_hiscore_default", paramCount, 3)) return E_FAIL;
+    fab_arg_long(varlist, 0, paramCount, &i);
+    fab_arg_long(varlist, 1, paramCount, &score);
+    name = fab_arg_str(varlist, 2, paramCount);
+    if(i < 0 || i > 9 || score <= 0 || !name) return E_FAIL;
+    for(j = i; j < 10; j++)
+    {
+        if(savescore.highsc[j] > 0) ok = 0;
+    }
+    if(i > 0 && savescore.highsc[i - 1] < (uint64_t)score) ok = 0;
+    if(ok)
+    {
+        savescore.highsc[i] = (uint64_t)score;
+        strncpy(savescore.hscoren[i], name, sizeof(savescore.hscoren[i]) - 1);
+        savescore.hscoren[i][sizeof(savescore.hscoren[i]) - 1] = 0;
+    }
+    fab_ret_long(pretvar, ok);
     return S_OK;
 }
 

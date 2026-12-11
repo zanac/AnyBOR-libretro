@@ -28,6 +28,7 @@ void fab_register_functions(List *list)
     List_InsertAfter(list, (void *)fab_hiscore_rank, "fab_hiscore_rank");
     List_InsertAfter(list, (void *)fab_hiscore_score, "fab_hiscore_score");
     List_InsertAfter(list, (void *)fab_hiscore_name, "fab_hiscore_name");
+    List_InsertAfter(list, (void *)fab_hiscore_default, "fab_hiscore_default");
     List_InsertAfter(list, (void *)fab_hiscore_set_name, "fab_hiscore_set_name");
     List_InsertAfter(list, (void *)fab_slot_text, "fab_slot_text");
     List_InsertAfter(list, (void *)fab_grade_load, "fab_grade_load");
