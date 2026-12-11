@@ -10,6 +10,7 @@
 #include "libretroport.h"
 #include "control.h"
 #include "anybor_abi.h"
+#include "anybor_master_revision.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -277,7 +278,11 @@ static void update_legacy_input(s_playercontrols **players, int count)
         uint32_t other = 0;
         if (control_isvaliddevice(device)) {
             for (int button = 0; button < OBOR_INPUT_COUNT; ++button) {
-                const int code = legacy_keys[device][button];
+                int code = legacy_keys[device][button];
+                /* Coin Slot = Each side: the last button (Select, the coin) of each
+                   player is the Select of its own pad, not of the first one */
+                if (button == OBOR_INPUT_COUNT - 1 && obor_coin_each())
+                    code = OBOR_KEY(device, default_buttons[button]);
                 if (!key_down(code))
                     continue;
                 if (code < OBOR_KEY(1, 0))
