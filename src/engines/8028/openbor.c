@@ -54646,6 +54646,31 @@ int selectplayer(int *players, char *filename, int useSavedGame)
 		{
 			exit = 1;
 		}
+		if (fabsel)
+		{
+			/* the blinking tags of the cursors (1P, 2P, 3P) follow one common clock */
+			for (i = 0; i < set->maxplayers; i++)
+			{
+				entity *ex = example[i];
+
+				if (ex)
+				{
+					/* a higher player is drawn above the lower ones, so that its tag stays visible on a shared face */
+					ex->modeldata.setlayer = 1 + i;
+				}
+				if (ex && ex->animation && ex->animnum == ANI_SELECT && ex->animation->numframes > 1)
+				{
+					uint64_t blink = (uint64_t)global_config.game_speed * 3 / 10;
+
+					if (blink < 1)
+					{
+						blink = 1;
+					}
+					ex->animpos = (int)((_time / blink) % (uint64_t)ex->animation->numframes);
+					ex->nextanim = _time + blink * 2;
+				}
+			}
+		}
 		update(0, 0);
 
 		if (bothnewkeys & FLAG_ESC || escape_flag == 11) //Kratus (20-04-21) Added the new "escape" flag in the select screen by using the "gotomainmenu" function and the flag "11"
