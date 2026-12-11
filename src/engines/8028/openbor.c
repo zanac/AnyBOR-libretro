@@ -53950,6 +53950,134 @@ static void load_select_screen_info(s_savelevel *save)
     return;
 }
 
+#define FABPAL_SCALE 180
+/* 8028-fab: colour grid of the select screen. Lists the selectable maps of a model. */
+static int fab_pal_list(s_model *model, int *list)
+{
+	int n = 0, m;
+
+	for (m = 0; m <= (int)model->maps_loaded && n < 16; m++)
+	{
+		if (!is_map_hidden(model, m))
+		{
+			list[n++] = m;
+		}
+	}
+	return n;
+}
+
+/* a map already used by another player with the same character (nosame 2) */
+static int fab_pal_taken(int p, int map, int nplayers, entity **example)
+{
+	int j;
+
+	if (!(levelsets[current_set].nosame & 2))
+	{
+		return 0;
+	}
+	for (j = 0; j < nplayers; j++)
+	{
+		if (j != p && example[j] && stricmp(player[p].name, player[j].name) == 0 && player[j].colourmap == map)
+		{
+			return 1;
+		}
+	}
+	return 0;
+}
+
+/* grid geometry: width of a third of the screen, 5 columns */
+#define FABPAL_COLS 5
+
+static void fab_pal_rect(int p, int nplayers, int *x0, int *y0, int *w, int *h)
+{
+	/* the three panels of the select background */
+	(void)nplayers;
+	*w = 144;
+	*x0 = 6 + p * 162;
+	*y0 = 102;
+	*h = 150;
+}
+
+/* moves the grid cursor; dx/dy are -1/0/1. Taken maps are skipped. */
+static int fab_pal_move(int p, int nplayers, entity **example, int dx, int dy)
+{
+	int list[16], n, cur, k, step, tries;
+	s_model *model = example[p]->model;
+
+	n = fab_pal_list(model, list);
+	for (cur = 0; cur < n && list[cur] != player[p].colourmap; cur++);
+	if (cur >= n)
+	{
+		cur = 0;
+	}
+	step = dx ? dx : dy * FABPAL_COLS;
+	k = cur;
+	for (tries = 0; tries < n; tries++)
+	{
+		k = ((k + step) % n + n) % n;
+		if (dy && n > FABPAL_COLS && (k >= n))
+		{
+			k = n - 1;
+		}
+		if (!fab_pal_taken(p, list[k], nplayers, example))
+		{
+			return list[k];
+		}
+		if (dy)
+		{
+			step = dx ? dx : 1; /* then continue along the row */
+		}
+	}
+	return player[p].colourmap;
+}
+
+/* draws the grid over the player's third of the screen */
+static void fab_pal_draw(int p, int nplayers, entity **example)
+{
+	int list[16], n, k, x0, y0, w, h, cw, ch, rows;
+	s_model *model = example[p]->model;
+	s_drawmethod dm;
+	int pose = ANI_IDLE;
+
+	if (!validanim(example[p], pose))
+	{
+		return;
+	}
+	n = fab_pal_list(model, list);
+	rows = (n + FABPAL_COLS - 1) / FABPAL_COLS;
+	fab_pal_rect(p, nplayers, &x0, &y0, &w, &h);
+	cw = (w - 6) / FABPAL_COLS;
+	ch = (h - 26) / (rows > 0 ? rows : 1);
+	spriteq_add_box(x0, y0, w, h, 9000, 0x302020, NULL);
+	for (k = 0; k < n; k++)
+	{
+		int cx = x0 + 3 + (k % FABPAL_COLS) * cw;
+		int cy = y0 + 22 + (k / FABPAL_COLS) * ch;
+		int sel = (list[k] == player[p].colourmap);
+		int taken = fab_pal_taken(p, list[k], nplayers, example);
+		int id = (int)example[p]->modeldata.animation[pose]->sprite[0];
+
+		/* frame of the cell, bright when selected */
+		spriteq_add_box(cx, cy, cw - 1, ch - 1, 9001, sel ? 0xFFFFFF : 0x404040, NULL);
+		spriteq_add_box(cx + 1, cy + 1, cw - 3, ch - 3, 9002, 0, NULL);
+
+		dm = plainmethod;
+		dm.config |= DRAWMETHOD_CONFIG_ENABLED;
+		dm.table = model_get_colourmap(model, list[k]);
+		dm.clipx = cx + 1;
+		dm.clipy = cy + 1;
+		dm.clipw = cw - 3;
+		dm.cliph = ch - 3;
+		dm.scalex = dm.scaley = FABPAL_SCALE;
+		spriteq_add_sprite(cx + cw / 2, cy + ch - 4, 9003, id, &dm, 0);
+		if (taken)
+		{
+			spriteq_add_line(cx + 1, cy + 1, cx + cw - 3, cy + ch - 3, 9004, 0x0000FF, NULL);
+			spriteq_add_line(cx + cw - 3, cy + 1, cx + 1, cy + ch - 3, 9004, 0x0000FF, NULL);
+		}
+	}
+}
+
 static int obor_ncc_selectplayer(int *players, char *filename, int useSavedGame);
 
 int selectplayer(int *players, char *filename, int useSavedGame)
@@ -54453,10 +54581,29 @@ int selectplayer(int *players, char *filename, int useSavedGame)
 						ent_set_colourmap(example[i], player[i].colourmap);
 					}					
 				}
+				else if (fabsel && selstage[i] && example[i] && (player[i].newkeys & (FLAG_MOVEUP | FLAG_MOVEDOWN | FLAG_MOVELEFT | FLAG_MOVERIGHT)))
+				{
+					int nm = fab_pal_move(i, set->maxplayers, example,
+						(player[i].newkeys & FLAG_MOVELEFT) ? -1 : ((player[i].newkeys & FLAG_MOVERIGHT) ? 1 : 0),
+						(player[i].newkeys & FLAG_MOVEUP) ? -1 : ((player[i].newkeys & FLAG_MOVEDOWN) ? 1 : 0));
+					if (nm != player[i].colourmap)
+					{
+						if (global_sample_list.beep >= 0)
+						{
+							sound_play_sample(global_sample_list.beep, 0, savedata.effectvol, savedata.effectvol, 100);
+						}
+						player[i].colourmap = nm;
+						ent_set_colourmap(example[i], nm);
+					}
+				}
 				else if (player[i].newkeys & (FLAG_MOVEUP | FLAG_MOVEDOWN) && colourselect && example[i] && (!fabsel || selstage[i]))
 				{
 					player[i].colourmap = ((player[i].newkeys & FLAG_MOVEUP) ? nextcolourmapn : prevcolourmapn)(example[i]->model, player[i].colourmap, i);
 					ent_set_colourmap(example[i], player[i].colourmap);
+				}
+				if (fabsel && example[i] && !ready[i] && selstage[i])
+				{
+					fab_pal_draw(i, set->maxplayers, example);
 				}
 				if (fabsel && example[i] && !ready[i])
 				{
