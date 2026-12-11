@@ -54069,16 +54069,12 @@ static void fab_pal_draw(int p, int nplayers, entity **example)
 		dm.clipw = cw - 3;
 		dm.cliph = ch - 3;
 		dm.scalex = dm.scaley = FABPAL_SCALE;
-		spriteq_add_sprite(cx + cw / 2, cy + ch - 4, 9003, id, &dm, 0);
 		if (taken)
 		{
-			/* greyed out: a grey layer blended over the cell */
-			s_drawmethod gm = plainmethod;
-			gm.config |= DRAWMETHOD_CONFIG_ENABLED;
-			gm.alpha = BLEND_HALF + 1;
-			spriteq_add_box(cx + 1, cy + 1, cw - 3, ch - 3, 9004, 0x808080, &gm);
-			spriteq_add_box(cx + 1, cy + 1, cw - 3, ch - 3, 9005, 0x404040, &gm);
+			/* unavailable: the character is dimmed on the black background */
+			dm.alpha = BLEND_HALF + 1;
 		}
+		spriteq_add_sprite(cx + cw / 2, cy + ch - 4, 9003, id, &dm, 0);
 	}
 }
 
