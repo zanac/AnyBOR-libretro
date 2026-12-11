@@ -53976,6 +53976,9 @@ int selectplayer(int *players, char *filename, int useSavedGame)
 	int load_count = 0;
 	int saved_select_screen = 0;
 	int is_first_select = 1;
+	/* arcade credits (8028-fab): two steps per player, first the face, then the colour */
+	int selstage[MAX_PLAYERS] = { 0 };
+	int fabsel = obor_profile_is_fab() && (obor_credit_arcade() || obor_credit_freeplay()) && colourselect;
 
 	savelevelinfo();
 
@@ -54376,6 +54379,15 @@ int selectplayer(int *players, char *filename, int useSavedGame)
 						sound_play_sample(global_sample_list.beep, 0, savedata.effectvol, savedata.effectvol, 100);
 					}
 				}
+				else if (fabsel && example[i] && (player[i].newkeys & FLAG_ANYBUTTON) && (selstage[i] == 0 || (player[i].newkeys & FLAG_JUMP)))
+				{
+					/* step 1 -> 2: the face is chosen, now the colour; Jump in step 2 goes back */
+					if (global_sample_list.beep_2 >= 0)
+					{
+						sound_play_sample(global_sample_list.beep_2, 0, savedata.effectvol, savedata.effectvol, 100);
+					}
+					selstage[i] = selstage[i] ? 0 : 1;
+				}
 				else if ((player[i].newkeys & FLAG_ANYBUTTON) && example[i]) //Kratus (01-05-21) Moved the "anybutton" code to before of the "left/right" code to fix a bug that makes no character chosen when both are pressed together
 				{
 					if (global_sample_list.beep_2 >= 0)
@@ -54390,7 +54402,7 @@ int selectplayer(int *players, char *filename, int useSavedGame)
 					example[i]->stalltime = _time + global_config.game_speed * 2;
 					ready[i] = 1;
 				}
-				else if (player[i].newkeys & (FLAG_MOVELEFT | FLAG_MOVERIGHT) && example[i])
+				else if (player[i].newkeys & (FLAG_MOVELEFT | FLAG_MOVERIGHT) && example[i] && !(fabsel && selstage[i]))
 				{
 					// Give player a feedback sound.
 					if (global_sample_list.beep >= 0)
@@ -54441,10 +54453,16 @@ int selectplayer(int *players, char *filename, int useSavedGame)
 						ent_set_colourmap(example[i], player[i].colourmap);
 					}					
 				}
-				else if (player[i].newkeys & (FLAG_MOVEUP | FLAG_MOVEDOWN) && colourselect && example[i])
+				else if (player[i].newkeys & (FLAG_MOVEUP | FLAG_MOVEDOWN) && colourselect && example[i] && (!fabsel || selstage[i]))
 				{
 					player[i].colourmap = ((player[i].newkeys & FLAG_MOVEUP) ? nextcolourmapn : prevcolourmapn)(example[i]->model, player[i].colourmap, i);
 					ent_set_colourmap(example[i], player[i].colourmap);
+				}
+				if (fabsel && example[i] && !ready[i])
+				{
+					const char *selmsg = selstage[i] ? Tr("Choose Color") : Tr("Choose Character");
+
+					font_printf(psmenu[i][2] - (int)(strlen(selmsg) - 6) * 4, psmenu[i][3], 0, 0, "%s", selmsg);
 				}
 			}
 			else if (ready[i] == 1)
@@ -54458,6 +54476,13 @@ int selectplayer(int *players, char *filename, int useSavedGame)
 			else if (ready[i] == 2)
 			{
 				font_printf(psmenu[i][2], psmenu[i][3], 0, 0, Tr("Ready!"));
+				if (fabsel && !exit && (player[i].newkeys & FLAG_JUMP))
+				{
+					/* Jump takes the choice back to the colour */
+					ready[i] = 0;
+					selstage[i] = 1;
+					ent_set_anim(example[i], ANI_SELECT, 0);
+				}
 			}
 
 			if (example[i] != NULL)

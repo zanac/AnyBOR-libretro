@@ -162,7 +162,7 @@ in `[ylo, yhi]` while it is on. Units are whatever the mod uses.
 
 ### Credits (arcade coin handling)
 
-Active only through the core options **Credit Setting** (`Off` default = stock behavior, `Free Play`, `On`) and, when `On`, **Coin Slot** (`Both` = one shared credit pool, `Each side` = per-player credits; it overrides the module's `noshare`). With `On`, Select inserts a coin instead of acting as Esc, and credits start from zero. With `Free Play` or `On` the title screen has no menus, as on an arcade: Start (with a credit, if `On`) goes straight to the first set of `levels.txt` as a new game, without Start Game / Choose Mode / Game Mode. `Off` keeps the stock menus.
+Active only through the core options **Credit Setting** (`Off` default = stock behavior, `Free Play`, `On`) and, when `On`, **Coin Slot** (`Both` = one shared credit pool, `Each side` = per-player credits; it overrides the module's `noshare`). With `On`, Select inserts a coin instead of acting as Esc, and credits start from zero. With `Free Play` or `On` the title screen has no menus, as on an arcade: Start (with a credit, if `On`) goes straight to the first set of `levels.txt` as a new game, without Start Game / Choose Mode / Game Mode. `Off` keeps the stock menus. The player select screen then has two steps per player (when the game has `colourselect`): Left/Right choose the face, an action button confirms, then Up/Down choose the colour and an action button confirms (Ready!); Jump goes back one step. The panel of the player says `Choose Character` or `Choose Color`.
 
 | Function | Description |
 | --- | --- |
