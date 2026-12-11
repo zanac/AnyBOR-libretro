@@ -51974,8 +51974,10 @@ void update(int ingame, int usevwait)
 #endif
     if(playrecstatus->status == A_REC_REC && !_pause && level) if ( !recordInputs() ) stopRecordInputs();
 
-    if ((!_pause && ingame == 1) || alwaysupdate)
+    if ((!_pause && ingame == 1) || alwaysupdate || (currentScene && obor_profile_is_fab()))
     {
+        /* 8028-fab: the update script also runs while a scene plays (the arcade ranking
+           screen of the attract is drawn over a scene by the script) */
         execute_updatescripts();
     }
 
