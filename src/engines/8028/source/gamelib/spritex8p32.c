@@ -138,6 +138,7 @@ static void putsprite_flip_(
 }
 
 
+
 //src high dest low
 static void putsprite_blend_(
     unsigned *dest, int x, int xmin, int xmax, int *linetab, unsigned *palette, int h, int screenwidth,
@@ -183,9 +184,20 @@ static void putsprite_blend_(
             {
                 count = xmax - lx;
             }
-            for(; count > 0; count--, lx++)
+            if(blendfp == blend_multiply32)
             {
-                dest[lx] = blendfp(palette[*data++], dest[lx]);
+                for(; count > 0; count--, lx++)
+                {
+                    unsigned sc = palette[*data++], dc = dest[lx];
+                    dest[lx] = MULTIPLY32(sc, dc);
+                }
+            }
+            else
+            {
+                for(; count > 0; count--, lx++)
+                {
+                    dest[lx] = blendfp(palette[*data++], dest[lx]);
+                }
             }
         }
     }
@@ -235,10 +247,23 @@ static void putsprite_blend_flip_(
             {
                 count = lx - xmin;
             }
-            for(; count > 0; count--)
+            if(blendfp == blend_multiply32)
             {
-                --lx;
-                dest[lx] = blendfp(palette[*data++], dest[lx]);
+                for(; count > 0; count--)
+                {
+                    unsigned sc = palette[*data++], dc;
+                    --lx;
+                    dc = dest[lx];
+                    dest[lx] = MULTIPLY32(sc, dc);
+                }
+            }
+            else
+            {
+                for(; count > 0; count--)
+                {
+                    --lx;
+                    dest[lx] = blendfp(palette[*data++], dest[lx]);
+                }
             }
         }
     }

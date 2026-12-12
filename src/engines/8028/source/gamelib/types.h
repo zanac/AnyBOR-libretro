@@ -201,6 +201,15 @@ typedef unsigned (*blend32fp)(unsigned, unsigned);
 
 blend16fp getblendfunction16(int alpha);
 blend32fp getblendfunction32(int alpha);
+unsigned blend_multiply32(unsigned color1, unsigned color2);
+
+/* Multiply blend of two 0x00BBGGRR pixels, written out inline. Gives exactly
+   the result of blend_multiply32(): every channel is (src * dest) >> 8, which
+   is also what the multiply blend table holds. */
+#define MULTIPLY32(s, d) \
+    ((((((s) & 0xFF) * ((d) & 0xFF)) >> 8) & 0xFF) | \
+     ((((((s) >> 8) & 0xFF) * (((d) >> 8) & 0xFF)) >> 8) << 8) | \
+     ((((((s) >> 16) & 0xFF) * (((d) >> 16) & 0xFF)) >> 8) << 16))
 
 extern blend16fp blendfunctions16[MAX_BLENDINGS];
 extern blend32fp blendfunctions32[MAX_BLENDINGS];
