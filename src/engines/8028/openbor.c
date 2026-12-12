@@ -53976,6 +53976,8 @@ int selectplayer(int *players, char *filename, int useSavedGame)
 	int load_count = 0;
 	int saved_select_screen = 0;
 	int is_first_select = 1;
+	/* 8028-fab with arcade credits: the select screen blinks its cursor tags on one common clock */
+	int fabsel = obor_profile_is_fab() && (obor_credit_arcade() || obor_credit_freeplay()) && colourselect;
 
 	savelevelinfo();
 
