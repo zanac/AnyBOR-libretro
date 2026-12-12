@@ -94,6 +94,8 @@ s_savelevel *savelevel;
 static char **savelevel_allowselect_args;
 static size_t savelevel_count;
 s_savescore savescore;
+char fab_slot_hide[MAX_PLAYERS];                // slots whose join text (Credit / Press Start / GAME OVER) a script draws itself (fab_slot_text)
+char fab_hsname[MAX_PLAYERS][MAX_NAME_LEN];   // names the Hall of Fame saves instead of the character name (fab_hiscore_set_name)
 s_savedata savedata;
 
 static void clear_saved_allowselect_arguments(void);
@@ -27245,6 +27247,10 @@ void predrawstatus()
             }
             }
         }
+        else if(obor_profile_is_fab() && fab_slot_hide[i])
+        {
+            /* a script draws the text of this slot */
+        }
         else if(player[i].credits || credits || (!player[i].hasplayed && noshare && obor_arcade_can_join(i)))
         {
             if(player[i].credits && ((_time / (global_config.game_speed * 2)) & 1))
@@ -53758,7 +53764,7 @@ void hallfame(int addtoscore)
             if(player[p].score > savescore.highsc[9])
             {
                 savescore.highsc[9] = player[p].score;
-                strcpy(savescore.hscoren[9], player[p].name);
+                strcpy(savescore.hscoren[9], fab_hsname[p][0] ? fab_hsname[p] : player[p].name);
                 topten[9] = 1;
 
                 for(i = 8; i >= 0 && player[p].score > savescore.highsc[i]; i--)
@@ -53766,7 +53772,7 @@ void hallfame(int addtoscore)
                     score = savescore.highsc[i];
                     strcpy(name, savescore.hscoren[i]);
                     savescore.highsc[i] = player[p].score;
-                    strcpy(savescore.hscoren[i], player[p].name);
+                    strcpy(savescore.hscoren[i], fab_hsname[p][0] ? fab_hsname[p] : player[p].name);
                     topten[i] = 1;
                     savescore.highsc[i + 1] = score;
                     strcpy(savescore.hscoren[i + 1], name);
@@ -53775,6 +53781,7 @@ void hallfame(int addtoscore)
             }
         }
         saveHighScoreFile();
+        memset(fab_hsname, 0, sizeof(fab_hsname));
     }
 
     _time = 0;

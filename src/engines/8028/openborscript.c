@@ -18460,3 +18460,6 @@ gsi_error:
     *pretvar = NULL;
     return E_FAIL;
 }
+
+/* 8028-fab: native script extensions (fab/fab.c) */
+#include "fab/fab.c"
