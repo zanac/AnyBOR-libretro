@@ -108,7 +108,19 @@ static int convert_screen(s_screen *src)
         /* engine 32bpp is ABGR (R in low byte); libretro wants XRGB */
         const unsigned *s = (const unsigned *)src->data;
         unsigned *d = fb;
-        for (int i = 0; i < w * h; i++) {
+        int n = w * h, i = 0;
+        /* Two pixels per step: swap the red and blue bytes of each 32-bit
+         * lane inside one 64-bit word. */
+        for (; i + 1 < n; i += 2) {
+            uint64_t v;
+            memcpy(&v, s + i, 8);
+            uint64_t rb = v & 0x00FF00FF00FF00FFULL;
+            v = (v & 0x0000FF000000FF00ULL) |
+                ((rb << 16) & 0x00FF000000FF0000ULL) |
+                ((rb >> 16) & 0x000000FF000000FFULL);
+            memcpy(d + i, &v, 8);
+        }
+        for (; i < n; i++) {
             unsigned v = s[i];
             d[i] = ((v & 0xFF) << 16) | (v & 0xFF00) | ((v >> 16) & 0xFF);
         }
