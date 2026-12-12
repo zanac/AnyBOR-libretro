@@ -104,7 +104,7 @@ void putscreenx8p32(s_screen *dest, s_screen *src, int x, int y, int key, u32 *r
                     {
                         continue;
                     }
-                    dp[i] = blendfp(remap[sp[i]], dp[i]);
+                    if(blendfp == blend_multiply32) { unsigned sc = remap[sp[i]], dc = dp[i]; dp[i] = MULTIPLY32(sc, dc); } else { dp[i] = blendfp(remap[sp[i]], dp[i]); }
                 }
                 while(i--);
                 sp += sw;
@@ -120,7 +120,7 @@ void putscreenx8p32(s_screen *dest, s_screen *src, int x, int y, int key, u32 *r
                 i = cw - 1;
                 do
                 {
-                    dp[i] = blendfp(remap[sp[i]], dp[i]);
+                    if(blendfp == blend_multiply32) { unsigned sc = remap[sp[i]], dc = dp[i]; dp[i] = MULTIPLY32(sc, dc); } else { dp[i] = blendfp(remap[sp[i]], dp[i]); }
                 }
                 while(i--);
                 sp += sw;
@@ -255,7 +255,7 @@ void blendscreen32(s_screen *dest, s_screen *src, int x, int y, int key, u32(*bl
                     {
                         continue;
                     }
-                    dp[i] = blendfp(sp[i], dp[i]);
+                    if(blendfp == blend_multiply32) { unsigned sc = sp[i], dc = dp[i]; dp[i] = MULTIPLY32(sc, dc); } else { dp[i] = blendfp(sp[i], dp[i]); }
                 }
                 while(i--);
                 sp += sw;
@@ -271,7 +271,7 @@ void blendscreen32(s_screen *dest, s_screen *src, int x, int y, int key, u32(*bl
                 i = cw - 1;
                 do
                 {
-                    dp[i] = blendfp(sp[i], dp[i]);
+                    if(blendfp == blend_multiply32) { unsigned sc = sp[i], dc = dp[i]; dp[i] = MULTIPLY32(sc, dc); } else { dp[i] = blendfp(sp[i], dp[i]); }
                 }
                 while(i--);
                 sp += sw;
