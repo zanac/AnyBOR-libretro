@@ -136,16 +136,36 @@ void putscreenx8p32(s_screen *dest, s_screen *src, int x, int y, int key, u32 *r
             // Copy data
             do
             {
-                i = cw - 1;
-                do
+                int n = cw;
+                // Same right to left order as before, but eight transparent
+                // pixels are tested as one word and skipped at once.
+                while(n >= 8)
                 {
-                    if(!sp[i])
+                    unsigned long long word;
+                    int stop = n - 8;
+                    memcpy(&word, sp + stop, 8);
+                    if(!word)
                     {
+                        n = stop;
                         continue;
                     }
-                    dp[i] = remap[sp[i]];
+                    while(n > stop)
+                    {
+                        n--;
+                        if(sp[n])
+                        {
+                            dp[n] = remap[sp[n]];
+                        }
+                    }
                 }
-                while(i--);
+                while(n > 0)
+                {
+                    n--;
+                    if(sp[n])
+                    {
+                        dp[n] = remap[sp[n]];
+                    }
+                }
                 sp += sw;
                 dp += dw;
             }
