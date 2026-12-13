@@ -134,6 +134,7 @@ ScriptVariant *ScriptVariant_Gt( ScriptVariant *svar, ScriptVariant *rightChild 
 ScriptVariant *ScriptVariant_Ge( ScriptVariant *svar, ScriptVariant *rightChild );
 ScriptVariant *ScriptVariant_Le( ScriptVariant *svar, ScriptVariant *rightChild );
 ScriptVariant *ScriptVariant_Add( ScriptVariant *svar, ScriptVariant *rightChild );
+int ScriptVariant_AddMemoized(ScriptVariant *destination, ScriptVariant *svar, ScriptVariant *rightChild);
 ScriptVariant *ScriptVariant_Sub( ScriptVariant *svar, ScriptVariant *rightChild );
 ScriptVariant *ScriptVariant_Shl( ScriptVariant *svar, ScriptVariant *rightChild );
 ScriptVariant *ScriptVariant_Shr( ScriptVariant *svar, ScriptVariant *rightChild );

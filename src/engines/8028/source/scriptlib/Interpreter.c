@@ -1499,7 +1499,10 @@ HRESULT Interpreter_EvalInstruction(Interpreter *pinterpreter)
 
             //Use the BINARYOP macro to do an add
         case ADD:
-            BINARYOP(ScriptVariant_Add);
+            if(!ScriptVariant_AddMemoized(pInstruction->theVal, pInstruction->theRef, pInstruction->theRef2))
+            {
+                BINARYOP(ScriptVariant_Add);
+            }
             break;
 
             //Use the BINARYOP macro to do a subtract
