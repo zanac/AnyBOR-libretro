@@ -89,10 +89,29 @@ int   strcache_size = 0;
 int   strcache_top = -1;
 int  *strcache_index = NULL;
 
+/*
+ * One remembered lookup per cached string, kept beside the cache so the cache
+ * entries keep their layout. A string never changes after it is created, so
+ * the result of looking its text up stays valid until the entry is released
+ * (StrCache_Pop forgets it) or the looked-up table changes (the caller passes
+ * a generation number that it advances whenever that happens).
+ */
+typedef struct
+{
+    void *slot;
+    unsigned generation;
+    unsigned serial; // advances each time the entry holds a new string
+} Varstrslot;
+static Varstrslot *strcache_slot = NULL;
+
+static void ScriptVariant_AddMemoForget(void);
+
 //clear the string cache
 void StrCache_Clear()
 {
     int i;
+    // the memo only holds cache indexes, which are all going away
+    ScriptVariant_AddMemoForget();
     if(strcache)
     {
         for(i = 0; i < strcache_size; i++)
@@ -111,6 +130,11 @@ void StrCache_Clear()
         free(strcache_index);
         strcache_index = NULL;
     }
+    if(strcache_slot)
+    {
+        free(strcache_slot);
+        strcache_slot = NULL;
+    }
     strcache_size = 0;
     strcache_top = -1;
 }
@@ -122,6 +146,7 @@ void StrCache_Init()
     StrCache_Clear(); // just in case
     strcache = calloc(STRCACHE_INC, sizeof(*strcache));
     strcache_index = malloc(sizeof(*strcache_index) * STRCACHE_INC);
+    strcache_slot = calloc(STRCACHE_INC, sizeof(*strcache_slot));
     for(i = 0; i < STRCACHE_INC; i++)
     {
         strcache[i].str = NULL;
@@ -161,6 +186,8 @@ int StrCache_Pop(int length)
     {
         __reallocto(strcache, strcache_size, strcache_size + STRCACHE_INC);
         __reallocto(strcache_index, strcache_size, strcache_size + STRCACHE_INC);
+        __reallocto(strcache_slot, strcache_size, strcache_size + STRCACHE_INC);
+        memset(strcache_slot + strcache_size, 0, sizeof(*strcache_slot) * STRCACHE_INC);
         for(i = 0; i < STRCACHE_INC; i++)
         {
             strcache_index[i] = strcache_size + i;
@@ -183,7 +210,25 @@ int StrCache_Pop(int length)
     strcache[i].str[length] = 0;
     strcache[i].len = length;
     strcache[i].ref = 1;
+    strcache_slot[i].slot = NULL;
+    strcache_slot[i].serial++;
     return i;
+}
+
+unsigned StrCache_Serial(int index)
+{
+    return strcache_slot[index].serial;
+}
+
+void *StrCache_GetSlot(int index, unsigned generation)
+{
+    return strcache_slot[index].generation == generation ? strcache_slot[index].slot : NULL;
+}
+
+void StrCache_SetSlot(int index, void *slot, unsigned generation)
+{
+    strcache_slot[index].slot = slot;
+    strcache_slot[index].generation = generation;
 }
 
 int StrCache_CreateNewFrom(const CHAR *str)
@@ -2038,6 +2083,148 @@ ScriptVariant *ScriptVariant_Shr(ScriptVariant *svar, ScriptVariant *rightChild)
 * integer space so 64-bit carriers do not lose precision
 * through DOUBLE conversion.
 */
+
+/*
+* Memo of string concatenations.
+*
+* Scripts build names such as "flag"+self every frame,
+* for every entity. Each one used to format the operand
+* and allocate a new cache string; the text only depends
+* on the two operands, so the result of a concatenation
+* is kept and handed out again while the operands are
+* the same.
+*
+* An operand is identified by its type and raw value:
+* a string by its cache index, an integer by its value,
+* a pointer by its address. The text of an integer or a
+* pointer depends on its value only. For a string
+* operand the memo keeps a reference to it, so its index
+* cannot be reused for another text while the entry
+* exists; the result is referenced in the same way.
+* Strings are never changed in place, so sharing one
+* result is the same as handing out copies of it.
+*/
+#define ADD_MEMO_BITS 11
+#define ADD_MEMO_SIZE (1 << ADD_MEMO_BITS)
+
+typedef struct
+{
+    uint64_t left;
+    uint64_t right;
+    int result;
+    VARTYPE left_type;
+    VARTYPE right_type;
+    int used;
+} AddMemo;
+
+static AddMemo add_memo[ADD_MEMO_SIZE];
+
+static void ScriptVariant_AddMemoForget(void)
+{
+    memset(add_memo, 0, sizeof(add_memo));
+}
+
+static int ScriptVariant_AddMemoKey(const ScriptVariant *var, uint64_t *key)
+{
+    switch(var->vt)
+    {
+    case VT_STR:
+        *key = (uint64_t)(uint32_t)var->strVal;
+        return 1;
+    case VT_INTEGER:
+        *key = (uint64_t)(int64_t)var->lVal;
+        return 1;
+    case VT_PTR:
+        *key = (uint64_t)(uintptr_t)var->ptrVal;
+        return 1;
+    default:
+        return 0;
+    }
+}
+
+static void ScriptVariant_AddMemoRelease(AddMemo *entry)
+{
+    if(!entry->used)
+    {
+        return;
+    }
+    StrCache_Collect(entry->result);
+    if(entry->left_type == VT_STR)
+    {
+        StrCache_Collect((int)entry->left);
+    }
+    if(entry->right_type == VT_STR)
+    {
+        StrCache_Collect((int)entry->right);
+    }
+    entry->used = 0;
+}
+
+/*
+* Store svar + rightChild in destination, as
+* ScriptVariant_Copy(destination, ScriptVariant_Add(svar, rightChild))
+* does, reusing a remembered string concatenation.
+* Returns 0, doing nothing, for anything else: the
+* caller then adds as usual.
+*/
+int ScriptVariant_AddMemoized(ScriptVariant *destination, ScriptVariant *svar, ScriptVariant *rightChild)
+{
+    uint64_t left;
+    uint64_t right;
+    uint64_t hash;
+    AddMemo *entry;
+    ScriptVariant *sum;
+
+    if(svar->vt != VT_STR && rightChild->vt != VT_STR)
+    {
+        return 0;
+    }
+    if(!ScriptVariant_AddMemoKey(svar, &left) || !ScriptVariant_AddMemoKey(rightChild, &right))
+    {
+        return 0;
+    }
+
+    hash = (left * 0x9E3779B97F4A7C15ULL) ^ (right * 0xC2B2AE3D27D4EB4FULL) ^
+           ((uint64_t)svar->vt << 8) ^ (uint64_t)rightChild->vt;
+    hash ^= hash >> 29;
+    entry = &add_memo[(hash * 0x94D049BB133111EBULL) >> (64 - ADD_MEMO_BITS)];
+
+    if(entry->used && entry->left == left && entry->right == right &&
+       entry->left_type == svar->vt && entry->right_type == rightChild->vt)
+    {
+        if(destination->vt != VT_STR || destination->strVal != entry->result)
+        {
+            ScriptVariant_ChangeType(destination, VT_STR);
+            destination->strVal = entry->result;
+            StrCache_Grab(entry->result);
+        }
+        return 1;
+    }
+
+    sum = ScriptVariant_Add(svar, rightChild);
+    if(sum->vt == VT_STR)
+    {
+        // take the new references first: an operand can be held by the old entry
+        StrCache_Grab(sum->strVal);
+        if(svar->vt == VT_STR)
+        {
+            StrCache_Grab(svar->strVal);
+        }
+        if(rightChild->vt == VT_STR)
+        {
+            StrCache_Grab(rightChild->strVal);
+        }
+        ScriptVariant_AddMemoRelease(entry);
+        entry->left = left;
+        entry->right = right;
+        entry->left_type = svar->vt;
+        entry->right_type = rightChild->vt;
+        entry->result = sum->strVal;
+        entry->used = 1;
+    }
+    ScriptVariant_Copy(destination, sum);
+    return 1;
+}
 
 ScriptVariant *ScriptVariant_Add(ScriptVariant *svar, ScriptVariant *rightChild) {
     

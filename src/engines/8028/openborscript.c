@@ -326,9 +326,13 @@ static void clear_named_var_list(List *list, int level)
     }
 }
 
+static unsigned local_var_generation; // see local_var_find()
+
 void Varlist_Init(Varlist *varlist, int size)
 {
     int i;
+
+    local_var_generation++;
 
     if(!varlist || size < 0 || size == INT_MAX ||
        (size_t)size > (size_t)-1 / sizeof(*varlist->vars) - 1)
@@ -363,9 +367,111 @@ void Varlist_Init(Varlist *varlist, int size)
     }
 }
 
+/*
+ * Named global variables are looked up by text for every getglobalvar() and
+ * setglobalvar(). The node found for a string is remembered with that string
+ * (StrCache_SetSlot), so a script constant pays for the hash and the compare
+ * once. Nodes of the global list only go away when the whole list is emptied;
+ * the generation advances then and every remembered node is ignored.
+ */
+static unsigned global_var_generation = 1;
+
+static Node *global_var_find(int strVal)
+{
+    List *list = global_var_list.list;
+    char *name;
+    Node *node;
+
+    if(!list)
+    {
+        return NULL;
+    }
+    node = StrCache_GetSlot(strVal, global_var_generation);
+    if(node)
+    {
+        // what List_FindByName() leaves behind
+        list->current = node;
+        return node;
+    }
+    name = StrCache_Get(strVal);
+    if(!name || !name[0] || !List_FindByName(list, name))
+    {
+        return NULL;
+    }
+    node = list->current;
+    StrCache_SetSlot(strVal, node, global_var_generation);
+    return node;
+}
+
+/*
+* getlocalvar() and setlocalvar() look the name up in the
+* running script's own list. The script code is shared by
+* every entity of a model, and an imported function by
+* every script that imports it, so the node found is
+* remembered per pair of list and string, in a small
+* table. An entry is trusted only while
+* - the string entry still holds the same string (its
+*   serial is unchanged: cache entries are reused), and
+* - no variable list was created, emptied or had a node
+*   deleted since (local_var_generation): named nodes are
+*   only freed in those cases, and a list freed then may
+*   be allocated again at the same address.
+*/
+#define LOCAL_VAR_SLOT_BITS 11
+
+typedef struct
+{
+    Varlist *varlist;
+    Node *node;
+    int strVal;
+    unsigned serial;
+    unsigned generation;
+} LocalVarSlot;
+
+static LocalVarSlot local_var_slot[1 << LOCAL_VAR_SLOT_BITS];
+static unsigned local_var_generation = 1;
+
+static Node *local_var_find(Varlist *varlist, int strVal)
+{
+    List *list = varlist ? varlist->list : NULL;
+    LocalVarSlot *slot;
+    unsigned serial;
+    uint64_t hash;
+    char *name;
+
+    if(!list)
+    {
+        return NULL;
+    }
+    serial = StrCache_Serial(strVal);
+    hash = ((uint64_t)(uintptr_t)varlist * 0x9E3779B97F4A7C15ULL) ^ ((uint64_t)(uint32_t)strVal * 0xC2B2AE3D27D4EB4FULL);
+    hash ^= hash >> 29;
+    slot = &local_var_slot[(hash * 0x94D049BB133111EBULL) >> (64 - LOCAL_VAR_SLOT_BITS)];
+    if(slot->varlist == varlist && slot->strVal == strVal && slot->serial == serial &&
+       slot->generation == local_var_generation && slot->node)
+    {
+        // what List_FindByName() leaves behind
+        list->current = slot->node;
+        return slot->node;
+    }
+    name = StrCache_Get(strVal);
+    if(!name || !name[0] || !List_FindByName(list, name))
+    {
+        return NULL;
+    }
+    slot->varlist = varlist;
+    slot->node = list->current;
+    slot->strVal = strVal;
+    slot->serial = serial;
+    slot->generation = local_var_generation;
+    return slot->node;
+}
+
 void Varlist_Clear(Varlist *varlist)
 {
     int i;
+    local_var_generation++;
+    if(varlist == &global_var_list) global_var_generation++;
     clear_named_var_list(varlist->list, 1);
     free(varlist->list);
     varlist->list = NULL;
@@ -384,6 +490,8 @@ void Varlist_Clear(Varlist *varlist)
 void Varlist_Cleanup(Varlist *varlist)
 {
     int i;
+    local_var_generation++;
+    if(varlist == &global_var_list) global_var_generation++;
     clear_named_var_list(varlist->list, 0);
     for(i = 1; i <= varlist->vars->lVal; i++)
     {
@@ -602,6 +710,7 @@ bool Varlist_DeleteByName(Varlist *array, char *theName) {
      * size, copied name, and string-hash entry remain
      * synchronized. List_Remove() does not free the value.
      */
+    local_var_generation++;
     List_Remove(array->list);
 
     /*
@@ -1071,6 +1180,53 @@ bool Script_MapStringConstants(Instruction *pInstruction) {
     return true;
 }
 
+/*
+* Some native calls always return the same value for the
+* same literal arguments: NULL() and openborconstant() with a
+* constant name, which Script_MapStringConstants() has already
+* turned into its number. Store that value in the call's
+* result once, at compile time, and report it so the compiler
+* can drop the call from the executed code. The value is
+* exactly what the call would return each time it runs.
+*
+* literalParameters tells whether every argument is a literal
+* (not a variable or an expression).
+*/
+bool Script_FoldConstantCall(Instruction *pInstruction, bool literalParameters) {
+    ScriptVariant **params;
+    int paramCount;
+
+    if(!pInstruction || !pInstruction->theVal ||
+       pInstruction->jumpTargetType != INSTRUCTION_TARGET_FUNCTION ||
+       !pInstruction->functionRef || !pInstruction->theRefList) {
+        return false;
+    }
+
+    paramCount = Instruction_CallReferenceCount(pInstruction);
+    params = Instruction_CallReferenceValues(pInstruction);
+
+    // NULL() takes no argument and returns an empty value.
+    if(pInstruction->functionRef == system_NULL) {
+        if(paramCount != 0) {
+            return false;
+        }
+        ScriptVariant_Clear(pInstruction->theVal);
+        return true;
+    }
+
+    // openborconstant("NAME") once the name is mapped to its value.
+    if(pInstruction->functionRef == openbor_transconst) {
+        if(paramCount != 1 || !literalParameters || !params || !params[0] ||
+           !(params[0]->vt & VT_INTANY)) {
+            return false;
+        }
+        ScriptVariant_Copy(pInstruction->theVal, params[0]);
+        return true;
+    }
+
+    return false;
+}
+
 //should be called only once after parsing text
 int Script_Compile(Script *pscript)
 {
@@ -1204,7 +1360,8 @@ HRESULT system_getglobalvar(ScriptVariant **varlist , ScriptVariant **pretvar, i
 
     if(varlist[0]->vt == VT_STR)
     {
-        ptmpvar = Varlist_GetByName(&global_var_list, StrCache_Get(varlist[0]->strVal));
+        Node *node = global_var_find(varlist[0]->strVal);
+        ptmpvar = node ? (ScriptVariant *)node->value : NULL;
     }
     else if(SUCCEEDED(ScriptVariant_IntegerValue(varlist[0], &ltemp)))
     {
@@ -1242,7 +1399,16 @@ HRESULT system_setglobalvar(ScriptVariant **varlist , ScriptVariant **pretvar, i
 
     if(varlist[0]->vt == VT_STR)
     {
-        (*pretvar)->lVal = (LONG)Varlist_SetByName(&global_var_list, StrCache_Get(varlist[0]->strVal), varlist[1]);
+        Node *node = varlist[1] ? global_var_find(varlist[0]->strVal) : NULL;
+        if(node)
+        {
+            ScriptVariant_Copy((ScriptVariant *)node->value, varlist[1]);
+            (*pretvar)->lVal = 1;
+        }
+        else
+        {
+            (*pretvar)->lVal = (LONG)Varlist_SetByName(&global_var_list, StrCache_Get(varlist[0]->strVal), varlist[1]);
+        }
     }
     else if(SUCCEEDED(ScriptVariant_IntegerValue(varlist[0], &ltemp)))
     {
@@ -1271,7 +1437,8 @@ HRESULT system_getlocalvar(ScriptVariant **varlist , ScriptVariant **pretvar, in
 
     if(varlist[0]->vt == VT_STR)
     {
-        ptmpvar = Varlist_GetByName(pcurrentscript->varlist, StrCache_Get(varlist[0]->strVal));
+        Node *node = local_var_find(pcurrentscript->varlist, varlist[0]->strVal);
+        ptmpvar = node ? (ScriptVariant *)node->value : NULL;
     }
     else if(SUCCEEDED(ScriptVariant_IntegerValue(varlist[0], &ltemp)))
     {
@@ -1309,7 +1476,16 @@ HRESULT system_setlocalvar(ScriptVariant **varlist , ScriptVariant **pretvar, in
 
     if(varlist[0]->vt == VT_STR)
     {
-        (*pretvar)->lVal = (LONG)Varlist_SetByName(pcurrentscript->varlist, StrCache_Get(varlist[0]->strVal), varlist[1]);
+        Node *node = varlist[1] ? local_var_find(pcurrentscript->varlist, varlist[0]->strVal) : NULL;
+        if(node)
+        {
+            ScriptVariant_Copy((ScriptVariant *)node->value, varlist[1]);
+            (*pretvar)->lVal = 1;
+        }
+        else
+        {
+            (*pretvar)->lVal = (LONG)Varlist_SetByName(pcurrentscript->varlist, StrCache_Get(varlist[0]->strVal), varlist[1]);
+        }
     }
     else if(SUCCEEDED(ScriptVariant_IntegerValue(varlist[0], &ltemp)))
     {

@@ -97,6 +97,9 @@ void StrCache_Collect(int index);
 int StrCache_Pop(int length);
 int StrCache_CreateNewFrom(const CHAR *str);
 CHAR *StrCache_Get(int index);
+void *StrCache_GetSlot(int index, unsigned generation);
+void StrCache_SetSlot(int index, void *slot, unsigned generation);
+unsigned StrCache_Serial(int index);
 CHAR *StrCache_GetIfPresent(int index);
 void ScriptVariant_Clear(ScriptVariant *var);
 
@@ -134,6 +137,7 @@ ScriptVariant *ScriptVariant_Gt( ScriptVariant *svar, ScriptVariant *rightChild 
 ScriptVariant *ScriptVariant_Ge( ScriptVariant *svar, ScriptVariant *rightChild );
 ScriptVariant *ScriptVariant_Le( ScriptVariant *svar, ScriptVariant *rightChild );
 ScriptVariant *ScriptVariant_Add( ScriptVariant *svar, ScriptVariant *rightChild );
+int ScriptVariant_AddMemoized(ScriptVariant *destination, ScriptVariant *svar, ScriptVariant *rightChild);
 ScriptVariant *ScriptVariant_Sub( ScriptVariant *svar, ScriptVariant *rightChild );
 ScriptVariant *ScriptVariant_Shl( ScriptVariant *svar, ScriptVariant *rightChild );
 ScriptVariant *ScriptVariant_Shr( ScriptVariant *svar, ScriptVariant *rightChild );
