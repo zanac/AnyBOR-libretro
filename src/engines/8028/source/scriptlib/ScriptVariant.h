@@ -97,6 +97,8 @@ void StrCache_Collect(int index);
 int StrCache_Pop(int length);
 int StrCache_CreateNewFrom(const CHAR *str);
 CHAR *StrCache_Get(int index);
+void *StrCache_GetSlot(int index, unsigned generation);
+void StrCache_SetSlot(int index, void *slot, unsigned generation);
 CHAR *StrCache_GetIfPresent(int index);
 void ScriptVariant_Clear(ScriptVariant *var);
 

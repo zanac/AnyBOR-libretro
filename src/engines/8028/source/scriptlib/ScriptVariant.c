@@ -89,6 +89,20 @@ int   strcache_size = 0;
 int   strcache_top = -1;
 int  *strcache_index = NULL;
 
+/*
+ * One remembered lookup per cached string, kept beside the cache so the cache
+ * entries keep their layout. A string never changes after it is created, so
+ * the result of looking its text up stays valid until the entry is released
+ * (StrCache_Pop forgets it) or the looked-up table changes (the caller passes
+ * a generation number that it advances whenever that happens).
+ */
+typedef struct
+{
+    void *slot;
+    unsigned generation;
+} Varstrslot;
+static Varstrslot *strcache_slot = NULL;
+
 //clear the string cache
 void StrCache_Clear()
 {
@@ -111,6 +125,11 @@ void StrCache_Clear()
         free(strcache_index);
         strcache_index = NULL;
     }
+    if(strcache_slot)
+    {
+        free(strcache_slot);
+        strcache_slot = NULL;
+    }
     strcache_size = 0;
     strcache_top = -1;
 }
@@ -122,6 +141,7 @@ void StrCache_Init()
     StrCache_Clear(); // just in case
     strcache = calloc(STRCACHE_INC, sizeof(*strcache));
     strcache_index = malloc(sizeof(*strcache_index) * STRCACHE_INC);
+    strcache_slot = calloc(STRCACHE_INC, sizeof(*strcache_slot));
     for(i = 0; i < STRCACHE_INC; i++)
     {
         strcache[i].str = NULL;
@@ -161,6 +181,8 @@ int StrCache_Pop(int length)
     {
         __reallocto(strcache, strcache_size, strcache_size + STRCACHE_INC);
         __reallocto(strcache_index, strcache_size, strcache_size + STRCACHE_INC);
+        __reallocto(strcache_slot, strcache_size, strcache_size + STRCACHE_INC);
+        memset(strcache_slot + strcache_size, 0, sizeof(*strcache_slot) * STRCACHE_INC);
         for(i = 0; i < STRCACHE_INC; i++)
         {
             strcache_index[i] = strcache_size + i;
@@ -183,7 +205,19 @@ int StrCache_Pop(int length)
     strcache[i].str[length] = 0;
     strcache[i].len = length;
     strcache[i].ref = 1;
+    strcache_slot[i].slot = NULL;
     return i;
+}
+
+void *StrCache_GetSlot(int index, unsigned generation)
+{
+    return strcache_slot[index].generation == generation ? strcache_slot[index].slot : NULL;
+}
+
+void StrCache_SetSlot(int index, void *slot, unsigned generation)
+{
+    strcache_slot[index].slot = slot;
+    strcache_slot[index].generation = generation;
 }
 
 int StrCache_CreateNewFrom(const CHAR *str)

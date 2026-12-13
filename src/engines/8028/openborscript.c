@@ -363,9 +363,46 @@ void Varlist_Init(Varlist *varlist, int size)
     }
 }
 
+/*
+ * Named global variables are looked up by text for every getglobalvar() and
+ * setglobalvar(). The node found for a string is remembered with that string
+ * (StrCache_SetSlot), so a script constant pays for the hash and the compare
+ * once. Nodes of the global list only go away when the whole list is emptied;
+ * the generation advances then and every remembered node is ignored.
+ */
+static unsigned global_var_generation = 1;
+
+static Node *global_var_find(int strVal)
+{
+    List *list = global_var_list.list;
+    char *name;
+    Node *node;
+
+    if(!list)
+    {
+        return NULL;
+    }
+    node = StrCache_GetSlot(strVal, global_var_generation);
+    if(node)
+    {
+        // what List_FindByName() leaves behind
+        list->current = node;
+        return node;
+    }
+    name = StrCache_Get(strVal);
+    if(!name || !name[0] || !List_FindByName(list, name))
+    {
+        return NULL;
+    }
+    node = list->current;
+    StrCache_SetSlot(strVal, node, global_var_generation);
+    return node;
+}
+
 void Varlist_Clear(Varlist *varlist)
 {
     int i;
+    if(varlist == &global_var_list) global_var_generation++;
     clear_named_var_list(varlist->list, 1);
     free(varlist->list);
     varlist->list = NULL;
@@ -384,6 +421,7 @@ void Varlist_Clear(Varlist *varlist)
 void Varlist_Cleanup(Varlist *varlist)
 {
     int i;
+    if(varlist == &global_var_list) global_var_generation++;
     clear_named_var_list(varlist->list, 0);
     for(i = 1; i <= varlist->vars->lVal; i++)
     {
@@ -1204,7 +1242,8 @@ HRESULT system_getglobalvar(ScriptVariant **varlist , ScriptVariant **pretvar, i
 
     if(varlist[0]->vt == VT_STR)
     {
-        ptmpvar = Varlist_GetByName(&global_var_list, StrCache_Get(varlist[0]->strVal));
+        Node *node = global_var_find(varlist[0]->strVal);
+        ptmpvar = node ? (ScriptVariant *)node->value : NULL;
     }
     else if(SUCCEEDED(ScriptVariant_IntegerValue(varlist[0], &ltemp)))
     {
@@ -1242,7 +1281,16 @@ HRESULT system_setglobalvar(ScriptVariant **varlist , ScriptVariant **pretvar, i
 
     if(varlist[0]->vt == VT_STR)
     {
-        (*pretvar)->lVal = (LONG)Varlist_SetByName(&global_var_list, StrCache_Get(varlist[0]->strVal), varlist[1]);
+        Node *node = varlist[1] ? global_var_find(varlist[0]->strVal) : NULL;
+        if(node)
+        {
+            ScriptVariant_Copy((ScriptVariant *)node->value, varlist[1]);
+            (*pretvar)->lVal = 1;
+        }
+        else
+        {
+            (*pretvar)->lVal = (LONG)Varlist_SetByName(&global_var_list, StrCache_Get(varlist[0]->strVal), varlist[1]);
+        }
     }
     else if(SUCCEEDED(ScriptVariant_IntegerValue(varlist[0], &ltemp)))
     {
