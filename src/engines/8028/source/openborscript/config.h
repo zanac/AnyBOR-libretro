@@ -130,6 +130,7 @@ void Script_Load_Local_Variant(Script *cs, int handle);
 void Script_LoadSystemFunctions();
 void *Script_GetStringMapFunction(void *functionRef);
 bool Script_MapStringConstants(Instruction *pInstruction);
+bool Script_FoldConstantCall(Instruction *pInstruction, bool literalParameters);
 
 #ifndef COMPILED_SCRIPT
 int Script_Call(Script *pscript, char *method, ScriptVariant *pretvar);

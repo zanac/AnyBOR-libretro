@@ -1071,6 +1071,53 @@ bool Script_MapStringConstants(Instruction *pInstruction) {
     return true;
 }
 
+/*
+* Some native calls always return the same value for the
+* same literal arguments: NULL() and openborconstant() with a
+* constant name, which Script_MapStringConstants() has already
+* turned into its number. Store that value in the call's
+* result once, at compile time, and report it so the compiler
+* can drop the call from the executed code. The value is
+* exactly what the call would return each time it runs.
+*
+* literalParameters tells whether every argument is a literal
+* (not a variable or an expression).
+*/
+bool Script_FoldConstantCall(Instruction *pInstruction, bool literalParameters) {
+    ScriptVariant **params;
+    int paramCount;
+
+    if(!pInstruction || !pInstruction->theVal ||
+       pInstruction->jumpTargetType != INSTRUCTION_TARGET_FUNCTION ||
+       !pInstruction->functionRef || !pInstruction->theRefList) {
+        return false;
+    }
+
+    paramCount = Instruction_CallReferenceCount(pInstruction);
+    params = Instruction_CallReferenceValues(pInstruction);
+
+    // NULL() takes no argument and returns an empty value.
+    if(pInstruction->functionRef == system_NULL) {
+        if(paramCount != 0) {
+            return false;
+        }
+        ScriptVariant_Clear(pInstruction->theVal);
+        return true;
+    }
+
+    // openborconstant("NAME") once the name is mapped to its value.
+    if(pInstruction->functionRef == openbor_transconst) {
+        if(paramCount != 1 || !literalParameters || !params || !params[0] ||
+           !(params[0]->vt & VT_INTANY)) {
+            return false;
+        }
+        ScriptVariant_Copy(pInstruction->theVal, params[0]);
+        return true;
+    }
+
+    return false;
+}
+
 //should be called only once after parsing text
 int Script_Compile(Script *pscript)
 {

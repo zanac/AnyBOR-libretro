@@ -991,6 +991,45 @@ HRESULT Interpreter_CompileInstructions(Interpreter *pinterpreter, List *exports
             }
 
             /*
+            * A call whose result is fixed at compile time becomes a
+            * constant holding that result. Its arguments must be
+            * literals: each one is the value of a constant
+            * instruction emitted just before the call.
+            */
+            {
+                Node *callNode = pinterpreter->theInstructionList.current;
+                bool literals = callNode && callNode->value == pInstruction;
+                int paramIndex;
+                int paramCount = Instruction_CallReferenceCount(pInstruction);
+                ScriptVariant **params = Instruction_CallReferenceValues(pInstruction);
+
+                for(paramIndex = 0; literals && paramIndex < paramCount; paramIndex++) {
+                    Node *node = callNode->prev;
+                    int distance;
+
+                    literals = false;
+                    for(distance = 0; node && distance < 2 * paramCount + 2; distance++, node = node->prev) {
+                        Instruction *previous = (Instruction *)node->value;
+                        if(previous && previous->theVal == params[paramIndex]) {
+                            literals = previous->OpCode == CONSTSTR ||
+                                       previous->OpCode == CONSTINT ||
+                                       previous->OpCode == CONSTDBL;
+                            break;
+                        }
+                    }
+                }
+
+                if(Script_FoldConstantCall(pInstruction, literals)) {
+                    List_Clear(pInstruction->theRefList);
+                    free(pInstruction->theRefList);
+                    pInstruction->theRefList = NULL;
+                    pInstruction->functionRef = NULL;
+                    pInstruction->jumpTargetType = INSTRUCTION_TARGET_NONE;
+                    pInstruction->OpCode = CONSTINT;
+                }
+            }
+
+            /*
             * Inspect the instruction following CALL. Its presence
             * is required to determine whether the return value is
             * consumed or explicitly discarded.
