@@ -100,6 +100,7 @@ typedef struct
 {
     void *slot;
     unsigned generation;
+    unsigned serial; // advances each time the entry holds a new string
 } Varstrslot;
 static Varstrslot *strcache_slot = NULL;
 
@@ -206,7 +207,13 @@ int StrCache_Pop(int length)
     strcache[i].len = length;
     strcache[i].ref = 1;
     strcache_slot[i].slot = NULL;
+    strcache_slot[i].serial++;
     return i;
+}
+
+unsigned StrCache_Serial(int index)
+{
+    return strcache_slot[index].serial;
 }
 
 void *StrCache_GetSlot(int index, unsigned generation)
