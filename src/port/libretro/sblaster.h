@@ -23,5 +23,9 @@ void SB_lock_audio_direct(void);
 void SB_unlock_audio_direct(void);
 void SB_setvolume(char dev, char volume);
 void SB_updatevolume(int volume);
+/* The frame's helper thread (sblaster.c): begin returns 0 when it is off, and
+ * the caller then runs the job itself; a started job must be joined. */
+int obor_frame_worker_begin(void (*job)(void));
+void obor_frame_worker_join(void);
 
 #endif

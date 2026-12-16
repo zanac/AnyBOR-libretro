@@ -54,6 +54,129 @@ void SB_lock_audio_direct(void) {}
 void SB_unlock_audio_direct(void) {}
 void obor_audio_fault_unlock(void) {}
 #endif
+/*
+ * AnyBOR: one helper thread for the frame's stream refill (the decoding of
+ * streamed music and samples). The engine starts it right before the final
+ * sprite pass of a frame, which only writes pixels, and waits for it right
+ * after, so the refill and the drawing overlap on two cores and nothing else
+ * of the engine runs meanwhile. Off unless ANYBOR_AUDIO_THREAD=On (prototype
+ * switch); without threads it is never used.
+ */
+#if !defined(_WIN32)
+#include <pthread.h>
+#include <stdlib.h>
+#include "anybor_runtime.h"
+/* process-local: a state restore or an engine reset must not rewrite it */
+static struct
+{
+    pthread_mutex_t mutex;
+    pthread_cond_t wake, finished;
+    pthread_t thread;
+    void (*job)(void);
+    int started, pending, done, stop, enabled, spin;
+} frame_worker OBOR_RUNTIME = { PTHREAD_MUTEX_INITIALIZER, PTHREAD_COND_INITIALIZER, PTHREAD_COND_INITIALIZER };
+
+static void *frame_worker_main(void *unused)
+{
+    (void)unused;
+    if(frame_worker.spin)
+    {
+        /* EXPERIMENT: busy wait, to measure the wake-up cost */
+        for(;;)
+        {
+            while(!__atomic_load_n(&frame_worker.pending, __ATOMIC_ACQUIRE))
+            {
+                if(__atomic_load_n(&frame_worker.stop, __ATOMIC_ACQUIRE)) return NULL;
+                __builtin_ia32_pause();
+            }
+            __atomic_store_n(&frame_worker.pending, 0, __ATOMIC_RELEASE);
+            frame_worker.job();
+            __atomic_store_n(&frame_worker.done, 1, __ATOMIC_RELEASE);
+        }
+    }
+    pthread_mutex_lock(&frame_worker.mutex);
+    for(;;)
+    {
+        while(!frame_worker.pending && !frame_worker.stop)
+            pthread_cond_wait(&frame_worker.wake, &frame_worker.mutex);
+        if(frame_worker.stop) break;
+        frame_worker.pending = 0;
+        pthread_mutex_unlock(&frame_worker.mutex);
+        frame_worker.job();
+        pthread_mutex_lock(&frame_worker.mutex);
+        frame_worker.done = 1;
+        pthread_cond_signal(&frame_worker.finished);
+    }
+    pthread_mutex_unlock(&frame_worker.mutex);
+    return NULL;
+}
+
+int obor_frame_worker_begin(void (*job)(void))
+{
+    if(!frame_worker.enabled)
+    {
+        const char *value;
+        if(frame_worker.enabled < 0) return 0;
+        value = getenv("ANYBOR_AUDIO_THREAD");
+        frame_worker.enabled = (value && (!strcmp(value, "On") || !strcmp(value, "Spin"))) ? 1 : -1;
+        frame_worker.spin = value && !strcmp(value, "Spin");
+        if(frame_worker.enabled < 0) return 0;
+    }
+    if(!frame_worker.started)
+    {
+        frame_worker.stop = 0;
+        if(pthread_create(&frame_worker.thread, NULL, frame_worker_main, NULL))
+        {
+            frame_worker.enabled = -1;
+            return 0;
+        }
+        frame_worker.started = 1;
+    }
+    if(frame_worker.spin)
+    {
+        frame_worker.job = job;
+        __atomic_store_n(&frame_worker.done, 0, __ATOMIC_RELEASE);
+        __atomic_store_n(&frame_worker.pending, 1, __ATOMIC_RELEASE);
+        return 1;
+    }
+    pthread_mutex_lock(&frame_worker.mutex);
+    frame_worker.job = job;
+    frame_worker.done = 0;
+    frame_worker.pending = 1;
+    pthread_cond_signal(&frame_worker.wake);
+    pthread_mutex_unlock(&frame_worker.mutex);
+    return 1;
+}
+
+void obor_frame_worker_join(void)
+{
+    if(frame_worker.spin)
+    {
+        while(!__atomic_load_n(&frame_worker.done, __ATOMIC_ACQUIRE)) __builtin_ia32_pause();
+        return;
+    }
+    pthread_mutex_lock(&frame_worker.mutex);
+    while(!frame_worker.done)
+        pthread_cond_wait(&frame_worker.finished, &frame_worker.mutex);
+    pthread_mutex_unlock(&frame_worker.mutex);
+}
+
+static void frame_worker_shutdown(void)
+{
+    if(!frame_worker.started) return;
+    pthread_mutex_lock(&frame_worker.mutex);
+    __atomic_store_n(&frame_worker.stop, 1, __ATOMIC_RELEASE);
+    pthread_cond_signal(&frame_worker.wake);
+    pthread_mutex_unlock(&frame_worker.mutex);
+    pthread_join(frame_worker.thread, NULL);
+    frame_worker.started = 0;
+}
+#else
+int obor_frame_worker_begin(void (*job)(void)) { (void)job; return 0; }
+void obor_frame_worker_join(void) {}
+static void frame_worker_shutdown(void) {}
+#endif
+
 void SB_lock_audio(void) { SB_lock_audio_direct(); }
 void SB_unlock_audio(void) { SB_unlock_audio_direct(); }
 static void mix_samples(unsigned char *buffer, int bytes)
@@ -83,6 +206,7 @@ int SB_playstart(int bits, int samplerate)
 
 void SB_playstop(void)
 {
+    frame_worker_shutdown();
     obor_snd_started = 0;
 }
 

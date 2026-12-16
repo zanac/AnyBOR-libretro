@@ -52440,6 +52440,7 @@ void update(int ingame, int usevwait)
 {
     int i = 0;
     int p_keys = 0;
+    int update_refill_done = 0;
 
 #if SDL
     if (savedata.fpslimit == 1) // vsync enabled
@@ -52658,7 +52659,19 @@ void update(int ingame, int usevwait)
 
     /********** update screen **************/
 
-    spriteq_draw(vscreen, 0, MIN_INT, MAX_INT, 0, 0); // notice, always draw sprites at the very end of other methods
+    /* AnyBOR: with the helper thread on, the frame's stream refill
+       (sound_update_music, below) runs beside this final sprite pass, which
+       only writes pixels; it is done before anything else of the frame goes on. */
+    {
+        int refill_started = obor_frame_worker_begin(sound_update_music);
+
+        spriteq_draw(vscreen, 0, MIN_INT, MAX_INT, 0, 0); // notice, always draw sprites at the very end of other methods
+        if(refill_started)
+        {
+            obor_frame_worker_join();
+        }
+        update_refill_done = refill_started;
+    }
 
     if(_pause != 2 && !noscreenshot && (bothnewkeys & FLAG_SCREENSHOT))
     {
@@ -52699,7 +52712,10 @@ void update(int ingame, int usevwait)
     spriteq_clear();
 
     check_music();
-    sound_update_music();
+    if(!update_refill_done)
+    {
+        sound_update_music();
+    }
 }
 
 
