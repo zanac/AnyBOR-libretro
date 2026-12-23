@@ -22,6 +22,7 @@
 //         This file defines some common methods used by the gamelib
 ////////////////////////////////////////////////////////////////////////////
 #include <assert.h>
+#include <limits.h>
 #include "globals.h"
 #include "types.h"
 #include "sprite.h"
@@ -497,11 +498,40 @@ void dest_dec()
     cur_dest -= dpb;
 }
 
+/*
+* The run of the packed line the last seek ended in: the
+* pixels run_begin to run_end - 1 of line run_line, all
+* transparent (run_pixels is NULL) or all opaque. Scaled
+* and rotated blits seek once per destination pixel, mostly
+* within the same run, so the line is only decoded again
+* when the position leaves it. run_line is -1 while there is
+* none (a new source, see init_gfx_global_draw_stuff).
+*/
+static int run_line = -1, run_begin, run_end;
+static unsigned char *run_pixels, *run_mask, *run_head;
+
 void _sprite_seek(int x, int y)
 {
     int *linetab, *mask_linetab = NULL;
     unsigned char *data = NULL, *mask_data = NULL;
     int lx = 0, count;
+
+    if(y == run_line && x >= run_begin && x < run_end)
+    {
+        if(run_pixels)
+        {
+            cur_src = run_pixels + (x - run_begin);
+            cur_src_mask = run_mask ? run_mask + (x - run_begin) : NULL;
+        }
+        else
+        {
+            cur_src = dummyptrs;
+            cur_src_mask = dummyptrs;
+        }
+        cur_spr = run_head;
+        return;
+    }
+    run_line = y;
 
     linetab = ((int *)ptr_src) + y;
 
@@ -520,12 +550,18 @@ void _sprite_seek(int x, int y)
         {
             cur_src = dummyptrs;
             cur_src_mask = dummyptrs;
+            run_pixels = NULL;
+            run_begin = lx;
+            run_end = INT_MAX; // nothing more on this line
             goto quit;
         }
         if(lx + count > x) // transparent pixel
         {
             cur_src = dummyptrs;
             cur_src_mask = dummyptrs;
+            run_pixels = NULL;
+            run_begin = lx;
+            run_end = lx + count;
             goto quit;
         }
         lx += count;
@@ -538,6 +574,10 @@ void _sprite_seek(int x, int y)
         {
             cur_src = data + x - lx;
             cur_src_mask = mask_data ? mask_data + x - lx : NULL;
+            run_pixels = data;
+            run_mask = mask_data;
+            run_begin = lx;
+            run_end = lx + count;
             goto quit;
         }
         lx += count;
@@ -546,6 +586,7 @@ void _sprite_seek(int x, int y)
 
 quit:
     cur_spr = data - 1; // current block head
+    run_head = cur_spr;
     return ;
 
 }
@@ -710,6 +751,7 @@ void init_gfx_global_draw_stuff(s_screen *dest, gfx_entry *src, s_drawmethod *dr
     handle_src = src;
     cur_dest = ptr_dest = (unsigned char *)dest->data;
     x_dest = y_dest = x_src = y_src = 0;
+    run_line = -1;
 
     //nasty checkings due to those different pixel formats
     switch(src->screen->magic)
