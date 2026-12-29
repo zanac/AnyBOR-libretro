@@ -1018,6 +1018,7 @@ profile also adds two names to the script API, `rumble(player, msec)` and
 [MODIFICATIONS](../MODIFICATIONS.md#8028-fab-script-functions).
 It also has `getglobalvarat(name, index)`, `setglobalvarat(name, index, value)`
 and the same two for local variables.
+The profile also has `findnearestentity(entity, types, range)`.
 
 A game is routed to it only by the exact `8028-fab` build tag or a manual
 choice. The script heap index and the sprite name index

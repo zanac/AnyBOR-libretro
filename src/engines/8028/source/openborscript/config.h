@@ -295,6 +295,7 @@ HRESULT openbor_getglobalvarat(ScriptVariant **varlist , ScriptVariant **pretvar
 HRESULT openbor_setglobalvarat(ScriptVariant **varlist , ScriptVariant **pretvar, int paramCount);
 HRESULT openbor_getlocalvarat(ScriptVariant **varlist , ScriptVariant **pretvar, int paramCount);
 HRESULT openbor_setlocalvarat(ScriptVariant **varlist , ScriptVariant **pretvar, int paramCount);
+HRESULT openbor_findnearestentity(ScriptVariant **varlist , ScriptVariant **pretvar, int paramCount);
 HRESULT openbor_jumptobranch(ScriptVariant **varlist , ScriptVariant **pretvar, int paramCount);
 
 HRESULT openbor_changelight(ScriptVariant **varlist , ScriptVariant **pretvar, int paramCount);

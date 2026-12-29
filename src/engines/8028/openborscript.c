@@ -25,7 +25,8 @@
  * function and openborvariant("credit_mode"), contributed by zanac in
  * AnyBOR-libretro pull requests 24 and 29. In the same profile only, add
  * getglobalvarat(), setglobalvarat(), getlocalvarat() and setlocalvarat(),
- * based on zanac's pull request 37.
+ * based on zanac's pull request 37, and the findnearestentity(entity, types,
+ * range) script function, contributed by zanac.
  * Existing changes recorded here; this is not their implementation date.
  * See MODIFICATIONS.md and docs/modifications/8028.md
  * at the source repository root. Original notices follow below.
@@ -15718,6 +15719,70 @@ HRESULT openbor_shutdown(ScriptVariant **varlist , ScriptVariant **pretvar, int 
     return S_OK;
 shutdown_error:
     printf("shutdown(status, message): both parameters are optional but must be valid.\n");
+    return E_FAIL;
+}
+
+/* AnyBOR, 8028-fab only: findnearestentity(entity, types, range) is the entity
+   nearest to the given one on the ground plane (x and z), never itself. It exists,
+   is not dead and is of one of the types, TYPE_ constants joined with |; its
+   distance is at most range, when a range is given. An empty value if there is
+   none. Among equals the first of the entity list is taken, as a script's loop
+   over getentity() does. */
+HRESULT openbor_findnearestentity(ScriptVariant **varlist, ScriptVariant **pretvar, int paramCount)
+{
+    extern entity **ent_list;
+    entity *from, *candidate, *best = NULL;
+    DOUBLE range, dx, dz, distance, limit = 0;
+    LONG types;
+    int i, limited = 0;
+
+    if(paramCount < 2 || paramCount > 3 || varlist[0]->vt != VT_PTR || !varlist[0]->ptrVal
+       || FAILED(ScriptVariant_IntegerValue(varlist[1], &types)))
+    {
+        goto error_local;
+    }
+    if(paramCount == 3)
+    {
+        if(FAILED(ScriptVariant_DecimalValue(varlist[2], &range)))
+        {
+            goto error_local;
+        }
+        limited = 1;
+        limit = range < 0 ? -1 : range * range;
+    }
+
+    from = (entity *)varlist[0]->ptrVal;
+    for(i = 0; i < ent_max; i++)
+    {
+        candidate = ent_list[i];
+        if(!candidate || !candidate->exists || candidate == from
+           || !(candidate->modeldata.type & types)
+           || (candidate->death_state & DEATH_STATE_DEAD))
+        {
+            continue;
+        }
+        dx = (DOUBLE)candidate->position.x - (DOUBLE)from->position.x;
+        dz = (DOUBLE)candidate->position.z - (DOUBLE)from->position.z;
+        distance = dx * dx + dz * dz;
+        /* the best so far is the limit: nearer than it, or no farther than the range */
+        if(best ? distance < limit : (!limited || distance <= limit))
+        {
+            best = candidate;
+            limit = distance;
+        }
+    }
+
+    ScriptVariant_Clear(*pretvar);
+    if(best)
+    {
+        ScriptVariant_ChangeType(*pretvar, VT_PTR);
+        (*pretvar)->ptrVal = (VOID *)best;
+    }
+    return S_OK;
+
+error_local:
+    printf("findnearestentity(entity, types, range): an entity and its types are required, range is optional.\n");
+    *pretvar = NULL;
     return E_FAIL;
 }
 

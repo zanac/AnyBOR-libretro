@@ -107,13 +107,13 @@ class FabHookGatingTests(unittest.TestCase):
         self.assertRegex(cache, r'request_read_pakblock = -1;\s*if\(\(obor_profile_is_fab\(\) \|\| filecache_blocked_reader_urgent\)\)')
         self.assertIn('((obor_profile_is_fab() || filecache_blocked_reader_urgent) && request_read_pakblock >= 0))', cache)
 
-    def test_rumble_is_registered_in_the_profile_only(self):
+    def test_script_functions_are_registered_in_the_profile_only(self):
         index = read('source/openborscript/index.c')
         self.assertRegex(index, r'if\(obor_profile_is_fab\(\)\)\s*\{\s*List_InsertAfter\(&theFunctionList, '
                                 r'\(void \*\)openbor_rumble, "rumble"\);')
         self.assertEqual(index.count('(void *)openbor_rumble, "rumble"'), 1)
         block = between(index, '        List_InsertAfter(&theFunctionList, (void *)openbor_rumble, "rumble");', '\n    }\n')
-        for name in ('getglobalvarat', 'setglobalvarat', 'getlocalvarat', 'setlocalvarat'):
+        for name in ('getglobalvarat', 'setglobalvarat', 'getlocalvarat', 'setlocalvarat', 'findnearestentity'):
             entry = 'List_InsertAfter(&theFunctionList, (void *)openbor_%s, "%s");' % (name, name)
             self.assertIn(entry, block)
             self.assertEqual(index.count(entry), 1)
@@ -579,6 +579,104 @@ int main(void)
 '''
 
 
+NEAREST_HARNESS = r'''
+#include <stdint.h>
+#include <stdio.h>
+#define VT_EMPTY 0
+#define VT_INTEGER 1
+#define VT_DECIMAL 2
+#define VT_PTR 4
+#define DEATH_STATE_DEAD 8
+typedef int LONG;
+typedef int HRESULT;
+typedef double DOUBLE;
+typedef void VOID;
+#define S_OK 0
+#define E_FAIL (-1)
+#define FAILED(x) ((x) < 0)
+typedef struct { int vt; LONG lVal; DOUBLE dblVal; void *ptrVal; } ScriptVariant;
+typedef struct entity {
+    int exists, death_state;
+    struct { int type; } modeldata;
+    struct { float x, y, z; } position;
+} entity;
+entity **ent_list;
+int ent_max;
+static void ScriptVariant_ChangeType(ScriptVariant *v, int type) { v->vt = type; }
+static void ScriptVariant_Clear(ScriptVariant *v) { v->vt = VT_EMPTY; v->ptrVal = NULL; }
+static HRESULT ScriptVariant_IntegerValue(ScriptVariant *v, LONG *out)
+{ if(v->vt != VT_INTEGER) return E_FAIL; *out = v->lVal; return S_OK; }
+static HRESULT ScriptVariant_DecimalValue(ScriptVariant *v, DOUBLE *out)
+{ if(v->vt == VT_INTEGER) *out = v->lVal; else if(v->vt == VT_DECIMAL) *out = v->dblVal; else return E_FAIL; return S_OK; }
+FIND_CODE
+static unsigned rng = 99;
+static int next_random(int n) { rng = rng * 1103515245u + 12345u; return (int)((rng >> 8) % (unsigned)n); }
+/* the loop a script writes today */
+static entity *script_loop(entity *from, int types, int limited, double range)
+{
+    entity *best = NULL;
+    double nearest = 0;
+    int i;
+    for(i = 0; i < ent_max; i++) {
+        entity *e = ent_list[i];
+        if(e && e->exists && e != from && (e->modeldata.type & types) && !(e->death_state & DEATH_STATE_DEAD)) {
+            double dx = (double)e->position.x - from->position.x, dz = (double)e->position.z - from->position.z;
+            double d = dx * dx + dz * dz;
+            if((!limited || (range >= 0 && d <= range * range)) && (!best || d < nearest)) { best = e; nearest = d; }
+        }
+    }
+    return best;
+}
+int main(void)
+{
+    enum { N = 60 };
+    static entity pool[N];
+    static entity *order[N];
+    int round, i, found = 0, none = 0;
+    ScriptVariant self = { VT_PTR, 0, 0, NULL }, types = { VT_INTEGER, 0, 0, NULL }, range = { VT_INTEGER, 0, 0, NULL }, ret;
+    ScriptVariant *args[3] = { &self, &types, &range }, *pret;
+    ent_list = order;
+    for(round = 0; round < 20000; round++) {
+        int limited = next_random(3), count;
+        entity *expected;
+        ent_max = next_random(N + 1);
+        for(i = 0; i < N; i++) {
+            order[i] = next_random(40) ? &pool[i] : NULL;
+            pool[i].exists = next_random(4) != 0;
+            pool[i].death_state = next_random(16);
+            pool[i].modeldata.type = 1 << next_random(6);
+            /* a coarse grid: equal distances are common */
+            pool[i].position.x = (float)(next_random(12) * 10);
+            pool[i].position.y = (float)next_random(500);
+            pool[i].position.z = (float)(next_random(6) * 10);
+        }
+        self.ptrVal = &pool[next_random(N)];
+        types.lVal = next_random(64);
+        if(limited == 2) { range.vt = VT_DECIMAL; range.dblVal = next_random(900) / 10.0 - 5; }
+        else { range.vt = VT_INTEGER; range.lVal = next_random(9) * 10 - 10; }
+        count = limited ? 3 : 2;
+        expected = script_loop(self.ptrVal, types.lVal, limited, limited == 2 ? range.dblVal : range.lVal);
+        pret = &ret; ret.vt = VT_INTEGER;
+        if(openbor_findnearestentity(args, &pret, count) != S_OK || pret != &ret
+           || (expected ? ret.vt != VT_PTR || ret.ptrVal != expected : ret.vt != VT_EMPTY)) {
+            printf("{\"status\":\"MISMATCH\",\"round\":%d}\n", round);
+            return 1;
+        }
+        if(expected) found++; else none++;
+    }
+    /* what it refuses */
+    pret = &ret; if(openbor_findnearestentity(args, &pret, 1) != E_FAIL || pret) return 1;
+    pret = &ret; if(openbor_findnearestentity(args, &pret, 4) != E_FAIL || pret) return 1;
+    range.vt = VT_EMPTY; pret = &ret; if(openbor_findnearestentity(args, &pret, 3) != E_FAIL || pret) return 1;
+    types.vt = VT_PTR; pret = &ret; if(openbor_findnearestentity(args, &pret, 2) != E_FAIL || pret) return 1;
+    types.vt = VT_INTEGER; self.ptrVal = NULL; pret = &ret; if(openbor_findnearestentity(args, &pret, 2) != E_FAIL || pret) return 1;
+    self.vt = VT_EMPTY; pret = &ret; if(openbor_findnearestentity(args, &pret, 2) != E_FAIL || pret) return 1;
+    printf("{\"status\":\"PASS\",\"found\":%d,\"none\":%d}\n", found, none);
+    return 0;
+}
+'''
+
+
 class IndexedVariableTests(unittest.TestCase):
     def test_they_use_the_variable_of_the_name_and_index_joined_by_the_script(self):
         script = read('openborscript.c')
@@ -588,6 +686,15 @@ class IndexedVariableTests(unittest.TestCase):
         view = between(variant, 'HRESULT ScriptVariant_GetStringView(', '\n}\n')
         source = INDEXED_HARNESS.replace('STRING_VIEW', view).replace('VARS_CODE', code)
         self.assertEqual(compile_and_run(self, source, 'indexed')['status'], 'PASS')
+
+
+class FindNearestEntityTests(unittest.TestCase):
+    def test_it_returns_what_a_script_loop_over_the_entities_finds(self):
+        code = between(read('openborscript.c'), 'HRESULT openbor_findnearestentity(', '    return E_FAIL;\n}\n')
+        code = code.replace('    printf(', '    if(0) printf(')
+        result = compile_and_run(self, NEAREST_HARNESS.replace('FIND_CODE', code), 'nearest')
+        self.assertEqual(result['status'], 'PASS')
+        self.assertGreater(min(result['found'], result['none']), 1000)
 
 
 class IndexEquivalenceTests(unittest.TestCase):

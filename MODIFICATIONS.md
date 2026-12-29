@@ -2224,6 +2224,12 @@ script can mix the two forms, without making a new string for the name. The
 original functions are unchanged. zanac contributed them in
 [pull request 37](https://github.com/retrodiv/AnyBOR-libretro/pull/37).
 
+`findnearestentity(entity, types, range)` returns the entity nearest to the
+given one on the ground plane (x and z), never itself: one that exists, is not
+dead and is of one of the types, `TYPE_` constants joined with `|`. The range is
+optional; without a match the value is empty. It returns what a script's loop over
+`getentity()` with the same conditions finds, equal distances included.
+
 ## File cache blocked reader
 
 A PAK read that the file cache cannot satisfy asks the cache for the block and
