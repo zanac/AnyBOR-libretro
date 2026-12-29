@@ -1122,6 +1122,8 @@ HRESULT Interpreter_CompileInstructions(Interpreter *pinterpreter, List *exports
             break;
 
             //Jump if the top ScriptVariant resolves to false
+        case Skip_FALSE:
+        case Skip_TRUE:
         case Branch_FALSE:
             //Jump if the top ScriptVariant resolves to true
         case Branch_TRUE:
@@ -1129,7 +1131,11 @@ HRESULT Interpreter_CompileInstructions(Interpreter *pinterpreter, List *exports
             pLabel = pInstruction->Label;
             pSVar1 = Stack_Top(&(pinterpreter->theDataStack));
             pInstruction->theVal = pSVar1;
-            Stack_Pop(&(pinterpreter->theDataStack));
+            // the left side of && or || stays: the operator takes it
+            if(pInstruction->OpCode != Skip_FALSE && pInstruction->OpCode != Skip_TRUE)
+            {
+                Stack_Pop(&(pinterpreter->theDataStack));
+            }
             //cache the jump target
             if(List_FindByName(&(pinterpreter->theInstructionList), pLabel))
             {
@@ -1642,6 +1648,7 @@ HRESULT Interpreter_EvalInstruction(Interpreter *pinterpreter)
             break;
 
             //Jump if the top ScriptVariant resolves to false
+        case Skip_FALSE:
         case Branch_FALSE:
             if(!ScriptVariant_IsTrue(pInstruction->theVal))
             {
@@ -1650,6 +1657,7 @@ HRESULT Interpreter_EvalInstruction(Interpreter *pinterpreter)
             break;
 
             //Jump if the top ScriptVariant resolves to true
+        case Skip_TRUE:
         case Branch_TRUE:
             if(ScriptVariant_IsTrue(pInstruction->theVal))
             {

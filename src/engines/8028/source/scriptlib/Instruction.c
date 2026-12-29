@@ -87,6 +87,7 @@ int Instruction_OwnsValue(const Instruction *pins)
         return 0;
     }
     return pins->OpCode != JUMPR && pins->OpCode != Branch_FALSE &&
+           pins->OpCode != Skip_FALSE && pins->OpCode != Skip_TRUE &&
            pins->OpCode != Branch_TRUE && pins->OpCode != Branch_EQUAL;
 }
 
@@ -100,6 +101,8 @@ ScriptVariant **Instruction_FirstReferenceAddress(Instruction *pins)
     {
     case JUMPR:
     case Branch_FALSE:
+    case Skip_FALSE:
+    case Skip_TRUE:
     case Branch_TRUE:
     case Branch_EQUAL:
         return &pins->theVal;

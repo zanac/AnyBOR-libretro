@@ -1425,6 +1425,13 @@ void Parser_Cond_expr2(Parser *pparser )
     }
 }
 
+static int Parser_ShortCircuit(void)
+{
+    static int on = -1;
+    if(on < 0) on = getenv("OBOR_SHORT_CIRCUIT") != NULL;
+    return on;
+}
+
 void Parser_Log_or_expr(Parser *pparser )
 {
     if (ParserSet_First(&(pparser->theParserSet), log_and_expr, pparser->theNextToken.theType ))
@@ -1442,8 +1449,19 @@ void Parser_Log_or_expr2(Parser *pparser )
 {
     if (Parser_Check(pparser, TOKEN_OR_OP ))
     {
+        Label skip = Parser_ShortCircuit() ? Parser_CreateLabel(pparser) : NULL;
         Parser_Match(pparser);
+        if(skip)
+        {
+            // decided by the left side: on to the operator, which never reads the right one then
+            Parser_AddInstructionViaLabel(pparser, Skip_TRUE, skip, NULL );
+        }
         Parser_Log_and_expr(pparser );
+        if(skip)
+        {
+            Parser_AddInstructionViaToken(pparser, NOOP, NULL, skip );
+            free(skip);
+        }
         Parser_AddInstructionViaToken(pparser, OR, (Token *)NULL, NULL );
         Parser_Log_or_expr2(pparser );
     }
@@ -1471,8 +1489,19 @@ void Parser_Log_and_expr2(Parser *pparser )
 {
     if (Parser_Check(pparser, TOKEN_AND_OP ))
     {
+        Label skip = Parser_ShortCircuit() ? Parser_CreateLabel(pparser) : NULL;
         Parser_Match(pparser);
+        if(skip)
+        {
+            // decided by the left side: on to the operator, which never reads the right one then
+            Parser_AddInstructionViaLabel(pparser, Skip_FALSE, skip, NULL );
+        }
         Parser_Bit_or_expr(pparser );
+        if(skip)
+        {
+            Parser_AddInstructionViaToken(pparser, NOOP, NULL, skip );
+            free(skip);
+        }
         Parser_AddInstructionViaToken(pparser, AND, (Token *)NULL, NULL );
         Parser_Log_and_expr2( pparser);
     }
