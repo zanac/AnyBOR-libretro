@@ -2352,3 +2352,11 @@ Native truth conversion, result writes and return conventions are preserved.
 Weapon changes treat animation slots beyond a model's loaded table as empty.
 Bound-entity frame matching reads the current animation's frame count. Unknown
 `staydown` subproperty names are reported without reading past the name list.
+
+## File stream handles
+
+In the 8028 engine the script file stream functions check their handle before
+they reach the stream table. `openfilestream()` returns -1 for a file that does
+not exist; that value, a closed handle and an unknown one read as an empty file
+(an empty string, 0) and appending, moving, saving and closing do nothing. Open
+handles behave as before.

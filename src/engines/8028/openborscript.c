@@ -12074,6 +12074,18 @@ static bool filestream_get_external_path(char* const path, const size_t path_cap
         && (size_t)write_length < path_capacity - path_length;
 }
 
+/*
+* openfilestream() gives -1 for a file that does not exist, and
+* a script can keep using that value or a handle it has closed.
+* Only a handle with a buffer may reach the stream table: any
+* other one reads as an empty file and ignores the changes.
+*/
+static int filestream_is_open(LONG filestreamindex) {
+    return filestreamindex >= 0
+        && filestreamindex < numfilestreams
+        && filestreams[filestreamindex].buf != NULL;
+}
+
 HRESULT openbor_openfilestream(ScriptVariant **varlist , ScriptVariant **pretvar, int paramCount) {
 
     char *filename = NULL;
@@ -12199,7 +12211,9 @@ HRESULT openbor_getfilestreamline(ScriptVariant **varlist , ScriptVariant **pret
     ScriptVariant_ChangeType(*pretvar, VT_STR);
 
     length = 0;
-    buf = filestreams[filestreamindex].buf + filestreams[filestreamindex].pos;
+    buf = filestream_is_open(filestreamindex)
+        ? filestreams[filestreamindex].buf + filestreams[filestreamindex].pos
+        : "";
     while(buf[length] && buf[length] != '\n' && buf[length] != '\r') {
         ++length;
     }
@@ -12265,7 +12279,9 @@ HRESULT openbor_getfilestreamargument(ScriptVariant **varlist , ScriptVariant **
 
     if(stricmp(argtype, "byte") == 0) {
         ScriptVariant_ChangeType(*pretvar, VT_INTEGER);
-        (*pretvar)->lVal = (LONG)(readByte(filestreams[filestreamindex].buf + filestreams[filestreamindex].pos));
+        (*pretvar)->lVal = filestream_is_open(filestreamindex)
+            ? (LONG)(readByte(filestreams[filestreamindex].buf + filestreams[filestreamindex].pos))
+            : 0;
 
         return S_OK;
     }
@@ -12277,7 +12293,7 @@ HRESULT openbor_getfilestreamargument(ScriptVariant **varlist , ScriptVariant **
         return E_FAIL;
     }
 
-    if(argument >= 0) {
+    if(argument >= 0 && filestream_is_open(filestreamindex)) {
         argument_result = command_argument_read(
             filestreams[filestreamindex].buf
                 + filestreams[filestreamindex].pos,
@@ -12349,6 +12365,10 @@ HRESULT openbor_filestreamnextline(ScriptVariant **varlist , ScriptVariant **pre
         return S_OK;
     }
 
+    if(!filestream_is_open(filestreamindex)) {
+        return S_OK;
+    }
+
     pos = filestreams[filestreamindex].pos;
     buf = filestreams[filestreamindex].buf;
 
@@ -12380,7 +12400,9 @@ HRESULT openbor_getfilestreamposition(ScriptVariant **varlist , ScriptVariant **
     }
 
     ScriptVariant_ChangeType(*pretvar, VT_INTEGER);
-    (*pretvar)->lVal = (LONG)filestreams[filestreamindex].pos;
+    (*pretvar)->lVal = filestream_is_open(filestreamindex)
+        ? (LONG)filestreams[filestreamindex].pos
+        : 0;
     return S_OK;
 }
 
@@ -12401,6 +12423,10 @@ HRESULT openbor_setfilestreamposition(ScriptVariant **varlist , ScriptVariant **
 
     arg = varlist[1];
     if(FAILED(ScriptVariant_IntegerValue(arg, &position))) {
+        return S_OK;
+    }
+
+    if(!filestream_is_open(filestreamindex)) {
         return S_OK;
     }
 
@@ -12432,6 +12458,10 @@ HRESULT openbor_filestreamappend(ScriptVariant **varlist , ScriptVariant **pretv
         if(FAILED(ScriptVariant_IntegerValue(arg, &appendtype))) {
             goto append_error;
         }
+    }
+
+    if(!filestream_is_open(filestreamindex)) {
+        return S_OK;
     }
 
     arg = varlist[1];
@@ -12580,6 +12610,11 @@ HRESULT openbor_savefilestream(ScriptVariant **varlist , ScriptVariant **pretvar
         return E_FAIL;
     }
 
+    if(!filestream_is_open(filestreamindex)) {
+        printf("Savefilestream - the filestream is not open, nothing is saved.\n");
+        return S_OK;
+    }
+
     arg = varlist[1];
     if(arg->vt != VT_STR) {
         printf("Filename for savefilestream must be a string.\n");
@@ -12712,7 +12747,7 @@ HRESULT openbor_closefilestream(ScriptVariant **varlist , ScriptVariant **pretva
         return E_FAIL;
     }
 
-    if(filestreams[filestreamindex].buf) {
+    if(filestream_is_open(filestreamindex)) {
         free(filestreams[filestreamindex].buf);
         filestreams[filestreamindex].buf = NULL;
     }
